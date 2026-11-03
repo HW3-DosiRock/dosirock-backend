@@ -30,15 +30,18 @@
 
 * Language: Java 17
 * Framework: Spring Boot 4.1.2, Spring Web MVC, Spring Validation
-* Security: Spring Security, JWT
+* Security: Spring Security, JWT (jjwt)
 * Persistence: Spring Data JPA, MySQL, Flyway
+* Mail: Spring Mail (Gmail SMTP)
+* Scheduling: Spring Scheduling (일일 가격 수집)
 * AI: OpenAI API
-* External API: aT 농수산물 가격 API, KAPE 축산물 가격 API
+* External API: aT 농수산물 가격 API (JSON), KAPE 축산물 가격 API (XML)
+* HTTP Client: RestClient, Jackson (JSON · XML)
 * API Docs: SpringDoc OpenAPI / Swagger
-* Test: JUnit, AssertJ, Mockito
+* Test: JUnit 5, AssertJ, Mockito
 * Build: Gradle
-* Deploy: GitHub Actions, Docker, EC2, Caddy
-* Client: iOS · SwiftUI, 별도 레포지토리 관리
+* Deploy: GitHub Actions, Docker / Docker Compose, AWS EC2, Caddy, DuckDNS
+* Client: iOS · SwiftUI
 
 <br>
 
@@ -70,6 +73,8 @@
 
 ```text
 com.dosirock
+│
+├── auth                        # 이메일 인증·회원가입·로그인
 │
 ├── user                        # 사용자 프로필 및 설정
 │
@@ -114,7 +119,8 @@ inventory
 
 | 패키지 | 역할 |
 |---|---|
-| `user` | 사용자 프로필 및 외식 한 끼 기준 비용 등 설정 |
+| `auth` | 이메일 인증 코드, 약관 동의, 회원가입, 로그인, JWT, 비밀번호 재설정 |
+| `user` | 사용자 프로필, 외식 한 끼 기준 비용 등 설정, 회원 탈퇴 |
 | `ingredient` | 재료 ID·이름·분류·단위·관리 방식·외부 가격 매핑 |
 | `inventory` | 재료 등록·수량 추가·보유량 수정·보유 여부 전환 |
 | `mealplan` | 추천 조건, 주간 한 끼 구성, 요일별 교체 및 계획 확정 |
@@ -127,6 +133,23 @@ inventory
 <br>
 
 ## 주요 기능
+
+### 계정 (Account)
+
+**이메일 인증 기반 회원가입과 로그인**
+
+* 약관 동의 항목과 동의 시각 저장
+* 6자리 이메일 인증 코드 발송 및 확인
+* 인증 코드 원문 미저장, HMAC-SHA256 해시 저장
+* 코드 유효기간 5분, 재전송 대기 60초, 입력 실패 5회 제한
+* 재전송 시 기존 기록 수정 없이 새 기록 추가
+* 비밀번호 BCrypt 해싱 및 닉네임 형식 검증
+* Access·Refresh 토큰 발급과 Refresh 토큰 DB 저장
+* 로그아웃·탈퇴·비밀번호 변경 시 Refresh 토큰 즉시 무효화
+* 로그인 실패 시 틀린 값의 구분 미노출
+* 비밀번호 찾기의 인증 코드 발송 및 재설정
+* 비밀번호 찾기 요청의 가입 여부 비노출
+* 회원 탈퇴 시 사용자 데이터 전체 삭제 및 비식별 탈퇴 통계 보관
 
 ### 이번 주 레시피 (AI Recipe)
 
@@ -183,12 +206,11 @@ inventory
 
 **사용자 정보와 도시락 준비 현황 관리**
 
-* 사용자 프로필 및 설정 관리
+* 사용자 프로필 및 비밀번호 변경
 * 외식 한 끼 기준 비용 설정
 * 조리 완료 기록에 따른 도시락 준비 횟수 집계
 * 외식 기준 비용과 도시락 재료비를 비교한 예상 절약액 제공
 * 앱 정보 및 가격 데이터 안내
-* 회원 탈퇴 시 사용자 데이터 전체 삭제 및 비식별 탈퇴 통계 보관
 
 <br>
 
@@ -230,6 +252,7 @@ aT 소매 가격을 제공하지 않는 품목은 직접 조사 기준가격으�
 | 분류 | 패턴 | 예시 |
 |---|---|---|
 | 패키지 | 소문자 도메인명 | `inventory` |
+| 테이블 | 복수형 스네이크 케이스 | `email_verifications` |
 | Controller | `[기능]Controller` | `InventoryController` |
 | Service | `[기능]Service` | `MealPlanService` |
 | Repository | `[도메인]Repository` | `InventoryItemRepository` |
@@ -265,9 +288,9 @@ DTO 클래스명에 `Dto` 접미사 미사용
 ### 예시
 
 ```text
-feat/inventory-3-add-ingredient
-feat/mealplan-8-generate-weekly-plan
-fix/cooking-15-duplicate-deduction
+feat/auth-3-email-verification
+feat/inventory-15-stock-management
+fix/cooking-23-duplicate-deduction
 
 chore/init-spring-project
 docs/readme-update
@@ -388,8 +411,9 @@ feat: 요일별 도시락 구성 교체 API 추가 (#12)
 | 항목 | 구성 |
 |---|---|
 | 이미지 저장소 | Docker Hub |
-| 서버 | EC2 (Docker Compose) |
+| 서버 | AWS EC2 (Docker Compose) |
 | 데이터베이스 | EC2 MySQL 컨테이너 + 볼륨 |
+| 도메인 | `dosirock.duckdns.org` |
 | HTTPS | Caddy 리버스 프록시, Let's Encrypt 자동 발급 |
 | DB 마이그레이션 | 앱 기동 시 Flyway 실행 |
 
