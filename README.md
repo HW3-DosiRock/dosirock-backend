@@ -31,7 +31,7 @@
 * Language: Java 17
 * Framework: Spring Boot 4.1.2, Spring Web MVC, Spring Validation
 * Security: Spring Security, JWT (jjwt)
-* Persistence: Spring Data JPA, MySQL, Flyway
+* Persistence: Spring Data JPA, PostgreSQL, Flyway
 * Mail: Spring Mail (Gmail SMTP)
 * Scheduling: Spring Scheduling (일일 가격 수집)
 * AI: OpenAI API
