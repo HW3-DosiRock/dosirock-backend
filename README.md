@@ -29,7 +29,7 @@
 ## 기술 스택
 
 * Language: Java 17
-* Framework: Spring Boot, Spring Web MVC, Spring Validation
+* Framework: Spring Boot 4.1.2, Spring Web MVC, Spring Validation
 * Security: Spring Security, JWT
 * Persistence: Spring Data JPA, MySQL, Flyway
 * AI: OpenAI API
