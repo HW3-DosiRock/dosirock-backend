@@ -412,7 +412,7 @@ feat: 요일별 도시락 구성 교체 API 추가 (#12)
 |---|---|
 | 이미지 저장소 | Docker Hub |
 | 서버 | AWS EC2 (Docker Compose) |
-| 데이터베이스 | EC2 MySQL 컨테이너 + 볼륨 |
+| 데이터베이스 | EC2 PostgreSQL 컨테이너 + 볼륨 |
 | 도메인 | `dosirock.duckdns.org` |
 | HTTPS | Caddy 리버스 프록시, Let's Encrypt 자동 발급 |
 | DB 마이그레이션 | 앱 기동 시 Flyway 실행 |
