@@ -280,8 +280,8 @@ DTO 클래스명에 `Dto` 접미사 미사용
 | `fix/{도메인}-{이슈번호}-{기능명}` | 버그 수정 |
 | `refactor/{도메인}-{이슈번호}-{기능명}` | 리팩토링 |
 | `test/{도메인}-{이슈번호}-{기능명}` | 테스트 작업 |
-| `chore/{설명}` | 빌드 및 설정 변경 |
-| `docs/{설명}` | 문서 수정 |
+| `chore/{이슈번호}-{설명}` | 빌드 및 설정 변경 |
+| `docs/{이슈번호}-{설명}` | 문서 수정 |
 
 이슈 번호가 없는 작업은 번호 생략
 
@@ -292,7 +292,7 @@ feat/auth-3-email-verification
 feat/inventory-15-stock-management
 fix/cooking-23-duplicate-deduction
 
-chore/init-spring-project
+chore/1-init-project
 docs/readme-update
 ```
 
