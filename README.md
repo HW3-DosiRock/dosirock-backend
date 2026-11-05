@@ -98,6 +98,7 @@ com.dosirock
 ├── global                      # 공통 설정
 │   ├── config
 │   ├── exception
+│   ├── health
 │   ├── response
 │   └── validation
 │
