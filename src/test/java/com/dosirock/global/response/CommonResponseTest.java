@@ -13,7 +13,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-class ApiResponseTest {
+class CommonResponseTest {
 
     // 전역 null 제외 설정에서도 공통 응답의 null 필드 유지 여부 검증
     private final JsonMapper mapper = JsonMapper.builder()
@@ -25,7 +25,7 @@ class ApiResponseTest {
     @Test
     @DisplayName("성공 응답의 데이터와 error null 유지")
     void 성공_응답의_데이터와_오류_null_유지() {
-        ApiResponse<Map<String, String>> response = ApiResponse.success(Map.of("name", "도시락"));
+        CommonResponse<Map<String, String>> response = CommonResponse.success(Map.of("name", "도시락"));
 
         assertJson(response, """
                 {"success":true,"data":{"name":"도시락"},"error":null}
@@ -36,7 +36,7 @@ class ApiResponseTest {
     @Test
     @DisplayName("데이터 없는 성공 응답의 data와 error null 유지")
     void 데이터_없는_성공_응답의_null_필드_유지() {
-        assertJson(ApiResponse.noData(), """
+        assertJson(CommonResponse.noData(), """
                 {"success":true,"data":null,"error":null}
                 """);
     }
@@ -45,7 +45,7 @@ class ApiResponseTest {
     @Test
     @DisplayName("실패 응답의 오류 코드, 기본 안내와 null 필드 유지")
     void 실패_응답의_기본_오류_정보와_null_필드_유지() {
-        ApiResponse<Void> response = ApiResponse.failure(ErrorResponse.of(ErrorCode.REQUEST_INVALID_FORMAT));
+        CommonResponse<Void> response = CommonResponse.failure(ErrorResponse.of(ErrorCode.REQUEST_INVALID_FORMAT));
 
         assertJson(response, """
                 {
@@ -67,7 +67,7 @@ class ApiResponseTest {
         ErrorResponse error = ErrorResponse.of(ErrorCode.VALIDATION_ERROR,
                 "입력값을 확인해 주세요.", Map.of("email", "이메일 형식이 올바르지 않습니다."));
 
-        assertJson(ApiResponse.failure(error), """
+        assertJson(CommonResponse.failure(error), """
                 {
                   "success":false,
                   "data":null,
@@ -84,8 +84,8 @@ class ApiResponseTest {
     @Test
     @DisplayName("목록 응답의 items와 totalCount 형식 유지")
     void 목록_응답의_항목과_전체_건수_유지() {
-        ApiResponse<ListResponse<String>> response =
-                ApiResponse.success(ListResponse.of(List.of("양파", "당근")));
+        CommonResponse<ListResponse<String>> response =
+                CommonResponse.success(ListResponse.of(List.of("양파", "당근")));
 
         assertJson(response, """
                 {"success":true,"data":{"items":["양파","당근"],"totalCount":2},"error":null}
@@ -96,7 +96,7 @@ class ApiResponseTest {
     @Test
     @DisplayName("빈 목록 응답의 빈 배열과 전체 건수 0 유지")
     void 빈_목록_응답의_빈_배열과_전체_건수_0_유지() {
-        assertJson(ApiResponse.success(ListResponse.of(List.of())), """
+        assertJson(CommonResponse.success(ListResponse.of(List.of())), """
                 {"success":true,"data":{"items":[],"totalCount":0},"error":null}
                 """);
     }

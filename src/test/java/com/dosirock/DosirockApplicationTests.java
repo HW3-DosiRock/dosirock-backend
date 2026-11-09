@@ -43,7 +43,7 @@ class DosirockApplicationTests {
                 .andExpect(jsonPath("$.paths['/api/health'].get.summary").value("헬스 체크"))
                 .andExpect(jsonPath("$.paths['/api/health'].get.security").doesNotExist())
                 .andExpect(jsonPath(responseContent + ".schema['$ref']")
-                        .value("#/components/schemas/ApiResponseHealthResponse"))
+                        .value("#/components/schemas/CommonResponseHealthResponse"))
                 .andExpect(jsonPath(responseContent + ".example.success").value(true))
                 .andExpect(jsonPath(responseContent + ".example.data.status").value("UP"))
                 .andExpect(jsonPath(responseContent + ".example.error").hasJsonPath())

@@ -1,6 +1,6 @@
 package com.dosirock.global.exception;
 
-import com.dosirock.global.response.ApiResponse;
+import com.dosirock.global.response.CommonResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.MessageSourceResolvable;
@@ -44,7 +44,7 @@ public class GlobalExceptionHandler {
     // BusinessException: 서비스에서 예상한 오류 상황 처리
     // 미리 설정해둔 예외에서 errorCode, message, details를 가져와 오류 응답 생성
     @ExceptionHandler(BusinessException.class)
-    public ResponseEntity<ApiResponse<Void>> handleBusiness(BusinessException e) {
+    public ResponseEntity<CommonResponse<Void>> handleBusiness(BusinessException e) {
         // 발생한 예외의 ErrorCode 조회
         ErrorCode errorCode = e.getErrorCode();
 
@@ -66,7 +66,7 @@ public class GlobalExceptionHandler {
     // MethodArgumentNotValidException: 요청 DTO의 필드 검증 실패 처리
     // @Valid로 검사한 DTO의 필드가 @NotBlank, @NotNull 등의 검증 조건을 위반한 경우 HTTP 400 반환
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<ApiResponse<Void>> handleValidation(MethodArgumentNotValidException e) {
+    public ResponseEntity<CommonResponse<Void>> handleValidation(MethodArgumentNotValidException e) {
         // 필드명과 오류 메시지를 저장할 Map 생성
         Map<String, String> details = new LinkedHashMap<>();
 
@@ -81,7 +81,7 @@ public class GlobalExceptionHandler {
     // @Min, @NotNull 등 매개변수나 반환값에 선언된 검증 조건을 위반한 경우
     // 입력값 검증 실패는 400, 반환값 검증 실패는 서버 오류로 판단하여 500 반환
     @ExceptionHandler(HandlerMethodValidationException.class)
-    public ResponseEntity<ApiResponse<Void>> handleMethodValidation(HandlerMethodValidationException e) {
+    public ResponseEntity<CommonResponse<Void>> handleMethodValidation(HandlerMethodValidationException e) {
 
         // 반환값 검증 실패: 서버가 검증 조건에 맞지 않는 값을 반환했으므로 HTTP 500 처리
         if (e.isForReturnValue()) {
@@ -125,7 +125,7 @@ public class GlobalExceptionHandler {
             MethodArgumentTypeMismatchException.class,     // 정수가 필요한 곳에 문자열을 전달하는 등 타입 불일치
             MissingServletRequestParameterException.class  // 필수 @RequestParam 누락
     })
-    public ResponseEntity<ApiResponse<Void>> handleRequestFormat() {
+    public ResponseEntity<CommonResponse<Void>> handleRequestFormat() {
         // 매개변수 1개의 toResponse() 호출
         return toResponse(ErrorCode.REQUEST_INVALID_FORMAT);
     }
@@ -133,7 +133,7 @@ public class GlobalExceptionHandler {
     // 존재하지 않는 요청 주소 처리
     // 요청에 해당하는 Controller 또는 정적 리소스를 찾을 수 없는 경우 HTTP 404 반환
     @ExceptionHandler({NoHandlerFoundException.class, NoResourceFoundException.class})
-    public ResponseEntity<ApiResponse<Void>> handleNotFound() {
+    public ResponseEntity<CommonResponse<Void>> handleNotFound() {
         // 매개변수 1개의 toResponse() 호출
         return toResponse(ErrorCode.ENDPOINT_NOT_FOUND);
     }
@@ -141,7 +141,7 @@ public class GlobalExceptionHandler {
     // 지원하지 않는 HTTP 메서드 처리
     // POST만 허용하는 API에 GET 요청을 보내는 등 허용되지 않은 메서드를 사용한 경우 HTTP 405 반환
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
-    public ResponseEntity<ApiResponse<Void>> handleMethodNotAllowed(HttpRequestMethodNotSupportedException e) {
+    public ResponseEntity<CommonResponse<Void>> handleMethodNotAllowed(HttpRequestMethodNotSupportedException e) {
         ErrorCode errorCode = ErrorCode.REQUEST_METHOD_NOT_ALLOWED;
         // e.getHeaders(): 허용되는 HTTP 메서드를 알려주는 Allow 헤더 등의 정보 조회
         return toResponse(errorCode, e.getHeaders(), ErrorResponse.of(errorCode)); // 매개변수 3개의 toResponse() 호출
@@ -150,7 +150,7 @@ public class GlobalExceptionHandler {
     // 지원하지 않는 요청 데이터 형식 처리
     // JSON만 받는 API에 text/plain을 전달하는 등 Content-Type이 지원되지 않는 경우 HTTP 415 반환
     @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
-    public ResponseEntity<ApiResponse<Void>> handleUnsupportedMediaType(HttpMediaTypeNotSupportedException e) {
+    public ResponseEntity<CommonResponse<Void>> handleUnsupportedMediaType(HttpMediaTypeNotSupportedException e) {
         ErrorCode errorCode = ErrorCode.REQUEST_MEDIA_TYPE_NOT_SUPPORTED;
 
         // 매개변수 3개의 toResponse() 호출
@@ -177,7 +177,7 @@ public class GlobalExceptionHandler {
     // BusinessException과 달리, 예상하지 못한 예외의 message에는 내부 구현 정보가 포함될 수 있음
     // 따라서 실제 예외는 서버 로그에 기록하고, 클라이언트에는 고정된 안전한 안내 문구만 반환
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<ApiResponse<Void>> handleUnexpected(Exception e) {
+    public ResponseEntity<CommonResponse<Void>> handleUnexpected(Exception e) {
         // 오류 메시지와 스택 트레이스를 서버 로그에 기록
         log.error("예상하지 못한 예외 발생", e);
 
@@ -241,7 +241,7 @@ public class GlobalExceptionHandler {
 
     // 입력값 검증 실패에 대한 HTTP 400 응답 생성
     // 필드별 오류 정보(details)를 ErrorResponse에 담고, 매개변수 3개의 toResponse() 호출
-    private ResponseEntity<ApiResponse<Void>> validationResponse(Map<String, String> details) {
+    private ResponseEntity<CommonResponse<Void>> validationResponse(Map<String, String> details) {
         ErrorCode errorCode = ErrorCode.VALIDATION_ERROR;
         ErrorResponse error = ErrorResponse.of(
                 errorCode,
@@ -255,17 +255,17 @@ public class GlobalExceptionHandler {
 
     // (1) ErrorCode만 전달받는 메서드
     // ErrorCode의 기본 안내 문구로 오류 정보를 생성하고, 두 번째 toResponse() 호출
-    private ResponseEntity<ApiResponse<Void>> toResponse(ErrorCode errorCode) {
+    private ResponseEntity<CommonResponse<Void>> toResponse(ErrorCode errorCode) {
         return toResponse(errorCode, HttpHeaders.EMPTY, ErrorResponse.of(errorCode));
     }
 
     // (2) ErrorCode, 헤더, 오류 정보를 모두 전달받는 메서드
     // HTTP 상태, 헤더, 공통 실패 응답 본문을 결합하여 최종 HTTP 응답 생성
     // 호출 경로 2가지: 첫 번째 toResponse()를 거치거나 다른 예외 처리 메서드에서 직접 호출
-    private ResponseEntity<ApiResponse<Void>> toResponse(ErrorCode errorCode, HttpHeaders headers, ErrorResponse error) {
+    private ResponseEntity<CommonResponse<Void>> toResponse(ErrorCode errorCode, HttpHeaders headers, ErrorResponse error) {
         return ResponseEntity
                 .status(errorCode.getStatus()) // HTTP 상태 설정
                 .headers(headers) // HTTP 헤더 설정
-                .body(ApiResponse.failure(error)); // 공통 실패 응답 생성 및 본문 설정
+                .body(CommonResponse.failure(error)); // 공통 실패 응답 생성 및 본문 설정
     }
 }

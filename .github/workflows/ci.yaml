@@ -49,6 +49,8 @@ jobs:
       DB_URL: jdbc:postgresql://localhost:5432/dosirock_test
       DB_USERNAME: postgres
       DB_PASSWORD: postgres
+      # 인증 코드 해시 계산용 CI 테스트 키
+      EMAIL_VERIFICATION_HMAC_SECRET_BASE64: 'MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY='
 
     steps:
       # GitHub Actions 가상 환경으로 저장소 코드 복사

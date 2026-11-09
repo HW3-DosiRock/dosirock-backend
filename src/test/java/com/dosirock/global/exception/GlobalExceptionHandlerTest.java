@@ -1,7 +1,7 @@
 package com.dosirock.global.exception;
 
 import com.dosirock.global.config.SecurityConfig;
-import com.dosirock.global.response.ApiResponse;
+import com.dosirock.global.response.CommonResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -242,13 +242,13 @@ class GlobalExceptionHandlerTest {
 
         // 서비스에서 예상한 오류 발생 (기본 message, details는 null)
         @GetMapping("/business")
-        public ApiResponse<Void> business() {
+        public CommonResponse<Void> business() {
             throw new BusinessException(ErrorCode.ENDPOINT_NOT_FOUND);
         }
 
         // 서비스에서 예상한 오류 발생 (message와 details 지정)
         @GetMapping("/business-details")
-        public ApiResponse<Void> businessDetails() {
+        public CommonResponse<Void> businessDetails() {
             throw new BusinessException(ErrorCode.ENDPOINT_NOT_FOUND,
                     "선택한 재료를 찾을 수 없습니다.", Map.of("ingredientId", 1));
         }
@@ -256,25 +256,25 @@ class GlobalExceptionHandlerTest {
         // JSON 요청 본문 검증, 요청과 응답 미디어 타입을 JSON으로 제한
         @PostMapping(path = "/body", consumes = MediaType.APPLICATION_JSON_VALUE,
                 produces = MediaType.APPLICATION_JSON_VALUE)
-        public ApiResponse<Void> body(@Valid @RequestBody TestRequest request) {
-            return ApiResponse.noData();
+        public CommonResponse<Void> body(@Valid @RequestBody TestRequest request) {
+            return CommonResponse.noData();
         }
 
         // 경로 변수와 쿼리 파라미터 검증 (명시한 요청 이름과 Java 매개변수명 사용)
         @GetMapping("/inputs/{item_id}")
-        public ApiResponse<Void> inputs(
+        public CommonResponse<Void> inputs(
                 @PathVariable("item_id") @Min(value = 1, message = "재료 번호는 1 이상이어야 합니다.") int itemId,
                 @RequestParam(name = "page_size") @Min(value = 1, message = "페이지 크기는 1 이상이어야 합니다.") int pageSize,
                 @RequestParam @Min(value = 1, message = "페이지는 1 이상이어야 합니다.") int page) {
-            return ApiResponse.noData();
+            return CommonResponse.noData();
         }
 
         // 요청 본문 DTO와 쿼리 파라미터의 동시 검증
         @PostMapping("/combined")
-        public ApiResponse<Void> combined(
+        public CommonResponse<Void> combined(
                 @Valid @RequestBody TestRequest request,
                 @RequestParam("page_size") @Min(value = 1, message = "페이지 크기는 1 이상이어야 합니다.") int pageSize) {
-            return ApiResponse.noData();
+            return CommonResponse.noData();
         }
 
         // 반환값에 선언한 @NotNull 검증 조건 위반 재현
@@ -286,7 +286,7 @@ class GlobalExceptionHandlerTest {
 
         // 서버 내부 메시지를 담은 일반 예외 발생
         @GetMapping("/unexpected")
-        public ApiResponse<Void> unexpected() {
+        public CommonResponse<Void> unexpected() {
             throw new IllegalStateException("서버 내부 상태 정보");
         }
     }

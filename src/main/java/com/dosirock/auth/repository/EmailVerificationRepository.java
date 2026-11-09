@@ -1,0 +1,35 @@
+package com.dosirock.auth.repository;
+
+import com.dosirock.auth.domain.EmailVerification;
+import com.dosirock.auth.domain.VerificationPurpose;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+
+// 이메일 인증 이력 저장과 조회를 담당하는 Repository
+public interface EmailVerificationRepository extends JpaRepository<EmailVerification, Long> {
+
+    // 최초 발송 전에도 같은 이메일의 회원가입 인증 요청을 한 번에 하나씩 처리하기 위한 잠금
+    // pg_advisory_xact_lock: 트랜잭션이 끝나면 PostgreSQL이 자동으로 해제하는 잠금
+    @Query(value = "SELECT 1 FROM pg_advisory_xact_lock(hashtextextended('signup-email-verification:' || :email, 0))",
+            nativeQuery = true)
+    int lockSignupEmail(String email);
+
+    // 이메일과 인증 목적에 해당하는 최신 인증 이력 1건 조회
+    // 동시각 기록에서도 같은 행이 선택되도록 id를 보조 정렬 기준으로 사용
+    Optional<EmailVerification> findTopByEmailAndPurposeOrderByCreatedAtDescIdDesc(
+            String email,
+            VerificationPurpose purpose
+    );
+
+    // 같은 이메일과 인증 목적에서 만료 시각이 지나지 않은 이력의 해시만 조회
+    @Query("""
+            SELECT verification.codeHash FROM EmailVerification verification
+            WHERE verification.email = :email AND verification.purpose = :purpose
+              AND verification.expiresAt > :requestedAt
+            """)
+    List<String> findUnexpiredCodeHashes(String email, VerificationPurpose purpose, Instant requestedAt);
+}
