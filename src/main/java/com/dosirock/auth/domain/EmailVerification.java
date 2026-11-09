@@ -57,12 +57,27 @@ public class EmailVerification {
     private Instant createdAt;
 
     // 생성자: 같은 발송 시각을 기준으로 계산한 만료 시각을 포함한 인증 요청 생성
-    public EmailVerification(String email, VerificationPurpose purpose, String codeHash,
-                             Instant expiresAt, Instant createdAt) {
+    public EmailVerification(
+            String email,
+            VerificationPurpose purpose,
+            String codeHash,
+            Instant expiresAt,
+            Instant createdAt
+    ) {
         this.email = email;
         this.purpose = purpose;
         this.codeHash = codeHash;
         this.expiresAt = expiresAt;
         this.createdAt = createdAt;
+    }
+
+    // 인증 성공 시 코드 확인 완료 시각 기록
+    public void markVerified(Instant verifiedAt) {
+        this.verifiedAt = verifiedAt;
+    }
+
+    // 인증 코드 불일치 시 실패 횟수 증가
+    public void increaseAttemptCount() {
+        this.attemptCount++;
     }
 }

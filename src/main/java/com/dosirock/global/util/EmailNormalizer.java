@@ -10,10 +10,10 @@ public final class EmailNormalizer {
     private EmailNormalizer() {
     }
 
-    // 이메일 앞뒤 공백 제거 및 언어 설정과 무관한 소문자 변환
+    // 이메일 정규화(앞뒤 공백 제거 및 소문자 변환)
     public static String normalize(String email) {
         return email
                 .trim() // 앞뒤 공백 제거
-                .toLowerCase(Locale.ROOT); // 소문자로 변환
+                .toLowerCase(Locale.ROOT); // 시스템 언어 설정과 무관한 소문자 변환
     }
 }

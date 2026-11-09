@@ -15,6 +15,23 @@ spring:
     password: ${DB_PASSWORD}
     driver-class-name: org.postgresql.Driver
 
+  # 이메일 인증 코드를 발송할 Gmail SMTP 연결
+  mail:
+    host: smtp.gmail.com
+    port: 587
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    default-encoding: UTF-8
+    properties:
+      # SMTP 인증과 STARTTLS 암호화 연결 설정
+      "[mail.smtp.auth]": true
+      "[mail.smtp.starttls.enable]": true
+      "[mail.smtp.starttls.required]": true
+      # SMTP 연결, 읽기, 쓰기 제한시간: 각각 5초
+      "[mail.smtp.connectiontimeout]": 5000
+      "[mail.smtp.timeout]": 5000
+      "[mail.smtp.writetimeout]": 5000
+
   jpa:
     # Controller 응답을 만드는 시점까지 DB 연결을 계속 잡고 있지 않도록 함
     # 필요한 연관 데이터는 Service의 트랜잭션 안에서 조회
@@ -44,6 +61,11 @@ spring:
     init:
       # DB 초기화 방법을 Flyway 하나로 통일 (schema.sql/data.sql 자동 실행 끔)
       mode: never
+
+# 이메일 인증 코드 해시 계산용 서버 전용 비밀키
+email:
+  verification:
+    hmac-secret-base64: ${EMAIL_VERIFICATION_HMAC_SECRET_BASE64}
 
 server:
   # SERVER_PORT가 없으면 기본 포트 8080으로 실행

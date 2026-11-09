@@ -20,6 +20,27 @@ public enum ErrorCode {
     // 서버에서 지원하지 않는 요청 본문의 미디어 타입
     REQUEST_MEDIA_TYPE_NOT_SUPPORTED(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "지원하지 않는 요청 미디어 타입입니다."),
 
+    // 가입된 이메일로 회원가입 인증 코드 발송 요청
+    AUTH_EMAIL_ALREADY_REGISTERED(HttpStatus.CONFLICT, "이미 가입된 이메일입니다."),
+
+    // 이메일 인증 코드 발송 내역 없음
+    AUTH_VERIFICATION_NOT_FOUND(HttpStatus.CONFLICT, "인증 코드를 먼저 요청해 주세요."),
+
+    // 확인이 끝난 인증 코드의 재사용
+    AUTH_VERIFICATION_ALREADY_USED(HttpStatus.CONFLICT, "이미 사용된 인증 코드입니다."),
+
+    // 발송 후 5분이 지난 인증 코드
+    AUTH_VERIFICATION_EXPIRED(HttpStatus.CONFLICT, "인증 코드가 만료되었습니다. 새 코드를 요청해 주세요."),
+
+    // 5회 불일치로 차단된 인증 코드
+    AUTH_VERIFICATION_ATTEMPT_LIMIT_REACHED(HttpStatus.CONFLICT, "인증 시도 횟수를 초과했습니다. 새 코드를 요청해 주세요."),
+
+    // 입력한 인증 코드 불일치
+    AUTH_VERIFICATION_CODE_MISMATCH(HttpStatus.BAD_REQUEST, "인증 코드가 일치하지 않습니다."),
+
+    // 발송 후 60초 이전의 재발송 요청
+    AUTH_VERIFICATION_RESEND_TOO_SOON(HttpStatus.TOO_MANY_REQUESTS, "인증 코드는 잠시 후 다시 요청할 수 있습니다."),
+
     // 반환값 검증 실패 또는 예상하지 못한 서버 오류
     INTERNAL_SERVER_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버 오류가 발생했습니다.");
 
