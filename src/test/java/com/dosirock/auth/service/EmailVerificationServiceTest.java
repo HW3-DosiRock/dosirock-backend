@@ -18,6 +18,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mail.MailSendException;
@@ -26,8 +27,13 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.util.AopTestUtils;
 
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Base64;
+import java.util.HexFormat;
 import java.util.Locale;
 import java.util.Properties;
 import java.util.UUID;
@@ -65,6 +71,8 @@ class EmailVerificationServiceTest {
     private UserRepository userRepository;
     @Autowired
     private JdbcTemplate jdbcTemplate;
+    @Value("${email.verification.hmac-secret-base64}")
+    private String hmacSecretBase64;
 
     // 실제 SMTP 통신을 대신하는 메일 발송기와 시간 경계 검증용 시계
     @MockitoBean
@@ -129,20 +137,29 @@ class EmailVerificationServiceTest {
         assertThat(service.isVerified(email)).isFalse();
     }
 
-    // 올바른 코드의 확인 완료 기록과 두 번째 확인 거부 검증
+    // 올바른 코드의 회원가입 토큰 발급과 해시 저장, 같은 코드의 재사용 거부 확인
     @Test
-    @DisplayName("인증 완료 상태 조회와 사용한 코드 재사용 거부")
-    void 인증_완료_상태_조회와_재사용_거부() throws Exception {
+    @DisplayName("회원가입 토큰 발급과 인증 코드 재사용 거부")
+    void 가입_토큰_발급과_인증_코드_재사용_거부() throws Exception {
         service.sendVerificationCode(email);
         String code = 인증_코드(발송_메일(1));
         Instant verifiedAt = SENT_AT.plusSeconds(299);
         when(clock.instant()).thenReturn(verifiedAt);
 
-        service.confirmCode(email, code);
+        String signupToken = service.confirmCode(email, code);
 
-        assertThat(최신_이력().getVerifiedAt()).isEqualTo(verifiedAt);
+        EmailVerification verification = 최신_이력();
+        assertThat(verification.getVerifiedAt()).isEqualTo(verifiedAt);
+        assertThat(Base64.getUrlDecoder().decode(signupToken)).hasSize(32);
+
+        // 반환된 회원가입 토큰 원문으로 계산한 HMAC과 DB에 저장된 해시 비교
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec(Base64.getDecoder().decode(hmacSecretBase64), "HmacSHA256"));
+        String expectedHash = HexFormat.of().formatHex(mac.doFinal(signupToken.getBytes(StandardCharsets.UTF_8)));
+        assertThat(verification.getSignupTokenHash()).isEqualTo(expectedHash).isNotEqualTo(signupToken);
         assertThat(service.isVerified(email)).isTrue();
         오류_확인(ErrorCode.AUTH_VERIFICATION_ALREADY_USED, () -> service.confirmCode(email, code));
+        assertThat(최신_이력().getSignupTokenHash()).isEqualTo(expectedHash);
     }
 
     // 정확히 5분이 되는 시점의 인증 코드 만료 검증
@@ -213,6 +230,7 @@ class EmailVerificationServiceTest {
 
         오류_확인(ErrorCode.AUTH_VERIFICATION_ATTEMPT_LIMIT_REACHED, () -> service.confirmCode(email, correctCode));
         assertThat(service.isVerified(email)).isFalse();
+        assertThat(최신_이력().getSignupTokenHash()).isNull();
     }
 
     // 발송 기록이 없는 주소의 코드 확인 거부 검증

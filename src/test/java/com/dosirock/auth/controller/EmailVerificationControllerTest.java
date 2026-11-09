@@ -32,6 +32,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.matchesPattern;
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
@@ -95,7 +97,7 @@ class EmailVerificationControllerTest {
         jdbcTemplate.update("DELETE FROM users WHERE email = ?", email);
     }
 
-    // 인증 없는 발송과 확인 요청의 공통 성공 응답 및 인증 완료 상태 검증
+    // 인증 없는 발송과 확인 요청의 성공 응답 및 회원가입 토큰 반환 확인
     @Test
     @DisplayName("인증 없는 코드 발송과 확인 성공")
     void 인증_없는_코드_발송과_확인_성공() throws Exception {
@@ -107,7 +109,9 @@ class EmailVerificationControllerTest {
 
         확인_요청(발송된_코드())
                 .andExpect(status().isOk())
-                .andExpect(content().json(SUCCESS_RESPONSE, JsonCompareMode.STRICT));
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.signupToken").value(matchesPattern("[A-Za-z0-9_-]{43}")))
+                .andExpect(jsonPath("$.error").value(nullValue()));
 
         assertThat(emailVerificationService.isVerified(email)).isTrue();
     }
@@ -187,13 +191,14 @@ class EmailVerificationControllerTest {
                         """, JsonCompareMode.STRICT));
     }
 
-    // Swagger 문서에 이메일 인증 발송과 확인의 POST 경로 등록 확인
+    // Swagger 문서의 이메일 인증 POST 경로와 확인 성공 응답의 회원가입 토큰 예시 확인
     @Test
-    @DisplayName("Swagger 문서의 이메일 인증 POST 경로 등록")
-    void Swagger_문서의_이메일_인증_POST_경로_등록() throws Exception {
+    @DisplayName("Swagger 문서의 이메일 인증 경로와 회원가입 토큰 예시 확인")
+    void Swagger_문서의_이메일_인증_경로와_가입_토큰_예시_확인() throws Exception {
         mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(jsonPath("$.paths['" + SEND_PATH + "'].post").exists())
-                .andExpect(jsonPath("$.paths['" + CONFIRM_PATH + "'].post").exists());
+                .andExpect(jsonPath("$.paths['" + CONFIRM_PATH
+                        + "'].post.responses['200'].content['application/json'].example.data.signupToken").isString());
     }
 
     // 현재 테스트 이메일로 코드 발송 요청

@@ -34,7 +34,7 @@ import java.util.HexFormat;
 import java.util.Locale;
 import java.util.Set;
 
-// 회원가입용 이메일 인증 코드 발송, 확인 및 인증 완료 상태 조회
+// 이메일 인증 코드 발송과 확인, 회원가입 토큰 발급 및 인증 완료 상태 조회
 @Service
 public class EmailVerificationService {
 
@@ -44,9 +44,11 @@ public class EmailVerificationService {
     private static final Duration RESEND_COOLDOWN = Duration.ofSeconds(60);
     // 인증 코드 차단 기준: 불일치 5회
     private static final int MAX_ATTEMPT_COUNT = 5;
+    // 회원가입 토큰 생성에 사용할 난수 길이: 32바이트
+    private static final int SIGNUP_TOKEN_BYTE_LENGTH = 32;
 
 
-    // 6자리 인증 코드 생성에 사용하는 Java 표준 보안용 난수 생성기
+    // 6자리 인증 코드와 회원가입 토큰 생성에 사용하는 Java 표준 보안용 난수 생성기
     private static final SecureRandom RANDOM = new SecureRandom();
     // HMAC-SHA256: 인증 코드 후보의 해시를 계산할 때도 서버 비밀키가 필요한 알고리즘
     private static final String HMAC_ALGORITHM = "HmacSHA256";
@@ -146,11 +148,11 @@ public class EmailVerificationService {
         ));
     }
 
-    // 최신 인증 코드 확인과 인증 완료 처리
-    // JPA 변경 감지: 조회한 엔티티의 실패 횟수와 확인 시각 변경을 커밋 시 DB에 반영
+    // 최신 인증 코드 확인과 회원가입 토큰 발급
+    // JPA 변경 감지: 실패 횟수, 확인 시각, 회원가입 토큰 해시 변경을 커밋 시 DB에 반영
     // noRollbackFor: 코드 불일치 오류를 반환해도 증가한 실패 횟수는 저장
     @Transactional(noRollbackFor = VerificationCodeMismatchException.class)
-    public void confirmCode(String rawEmail, String rawCode) {
+    public String confirmCode(String rawEmail, String rawCode) {
         // 이메일 정규화(앞뒤 공백 제거 및 소문자 변환)
         String email = EmailNormalizer.normalize(rawEmail);
         // 발송과 확인이 동시에 처리되지 않도록 같은 이메일 잠금 사용
@@ -183,8 +185,11 @@ public class EmailVerificationService {
             throw new VerificationCodeMismatchException();
         }
 
-        // 해시 일치 시 verifiedAt 기록, 다음 확인 요청부터 같은 코드의 재사용 거부
-        verification.markVerified(now);
+        // 코드 확인 성공 시 회원가입 토큰 발급, 인증 이력에는 확인 시각과 토큰 해시만 기록
+        String signupToken = generateSignupToken();
+        String signupTokenHash = hash(signupToken);
+        verification.markVerified(now, signupTokenHash);
+        return signupToken;
     }
 
     // 회원가입 단계에서 사용할 최신 인증 요청의 확인 완료 여부 조회
@@ -199,7 +204,7 @@ public class EmailVerificationService {
                 .orElse(false);
     }
 
-    // === 인증 코드 생성과 해시 ===
+    // === 인증 코드와 회원가입 토큰 생성 및 해시 ===
 
     // SecureRandom을 사용한 6자리 숫자 코드 생성
     String generateCode() {
@@ -209,21 +214,28 @@ public class EmailVerificationService {
         return String.format(Locale.ROOT, "%06d", RANDOM.nextInt(1_000_000));
     }
 
-    // 인증 코드 원문을 저장용 HMAC-SHA256 해시로 변환
-    private String hash(String rawCode) {
+    // 회원가입 토큰용 난수를 패딩 없는 URL 안전 Base64 문자열로 변환
+    private String generateSignupToken() {
+        byte[] randomBytes = new byte[SIGNUP_TOKEN_BYTE_LENGTH];
+        RANDOM.nextBytes(randomBytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(randomBytes);
+    }
+
+    // 인증 코드와 회원가입 토큰 원문을 저장용 HMAC-SHA256 해시로 변환
+    private String hash(String rawValue) {
         try {
-            // Mac: 인증 코드와 서버 비밀키를 입력으로 HMAC 값을 계산하는 Java 클래스
+            // Mac: 원문과 서버 비밀키를 입력으로 HMAC 값을 계산하는 Java 클래스
             Mac mac = Mac.getInstance(HMAC_ALGORITHM);
             // init: 계산에 앞서 서버 비밀키를 Mac에 설정
             mac.init(hmacKey);
-            // doFinal: UTF-8로 바꾼 인증 코드 바이트에서 32바이트 HMAC 결과 계산
-            byte[] hashBytes = mac.doFinal(rawCode.getBytes(StandardCharsets.UTF_8));
+            // doFinal: UTF-8로 바꾼 원문 바이트에서 32바이트 HMAC 결과 계산
+            byte[] hashBytes = mac.doFinal(rawValue.getBytes(StandardCharsets.UTF_8));
 
             // 32바이트 HMAC 결과를 DB 저장용 64자리 16진수 문자열로 변환
             return HexFormat.of().formatHex(hashBytes);
         } catch (GeneralSecurityException e) {
             // 알고리즘 조회 또는 비밀키 적용 실패를 서버 오류로 전달
-            throw new IllegalStateException("인증 코드 해시 계산 실패", e);
+            throw new IllegalStateException("이메일 인증 정보 해시 계산 실패", e);
         }
     }
 
