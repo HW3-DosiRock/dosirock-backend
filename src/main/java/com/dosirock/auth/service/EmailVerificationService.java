@@ -20,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import java.io.UnsupportedEncodingException;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
@@ -249,7 +250,8 @@ public class EmailVerificationService {
             MimeMessageHelper helper = new MimeMessageHelper(
                     message, MimeMessageHelper.MULTIPART_MODE_RELATED, StandardCharsets.UTF_8.name()
             );
-            helper.setFrom(mailFrom);
+            // 발신 주소와 메일 앱에 표시할 서비스 이름 설정
+            helper.setFrom(mailFrom, "도시의돌멩이");
             helper.setTo(email);
             helper.setSubject("[도시의 돌멩이] 이메일 인증");
             // 메일 앱이 HTML을 표시할 수 없을 때도 같은 코드를 읽을 수 있도록 두 본문 제공
@@ -258,7 +260,7 @@ public class EmailVerificationService {
             // HTML의 cid:logo에 PNG 로고를 연결해 메일 본문에 표시
             helper.addInline(LOGO_CONTENT_ID, new ClassPathResource(LOGO_PATH), "image/png");
             mailSender.send(message);
-        } catch (MessagingException | MailException e) {
+        } catch (MessagingException | UnsupportedEncodingException | MailException e) {
             // 메일 구성 또는 SMTP 발송 실패를 공통 서버 오류 처리로 전달
             throw new IllegalStateException("인증 메일 발송 실패", e);
         }

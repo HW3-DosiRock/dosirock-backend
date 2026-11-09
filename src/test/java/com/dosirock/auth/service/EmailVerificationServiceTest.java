@@ -10,6 +10,7 @@ import com.dosirock.user.repository.UserRepository;
 import jakarta.mail.Multipart;
 import jakarta.mail.Part;
 import jakarta.mail.Session;
+import jakarta.mail.internet.InternetAddress;
 import jakarta.mail.internet.MimeMessage;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -113,7 +114,9 @@ class EmailVerificationServiceTest {
         String code = 인증_코드(message);
         assertThat(message.getAllRecipients()).hasSize(1);
         assertThat(message.getAllRecipients()[0].toString()).isEqualTo(email);
-        assertThat(message.getFrom()[0].toString()).isEqualTo("sender@example.com");
+        InternetAddress from = (InternetAddress) message.getFrom()[0];
+        assertThat(from.getAddress()).isEqualTo("sender@example.com");
+        assertThat(from.getPersonal()).isEqualTo("도시의돌멩이");
         assertThat(message.getSubject()).isEqualTo("[도시의 돌멩이] 이메일 인증");
         assertThat(메일_파트(message, "text/html").getContent().toString())
                 .contains(code, "cid:logo", "#E6D9C7");
