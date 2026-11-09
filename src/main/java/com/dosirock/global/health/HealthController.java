@@ -15,15 +15,18 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class HealthController {
 
-    // 인증 없이 status가 UP인 공통 성공 응답 반환
+    // 헬스체크 (백엔드 HTTP 응답 가능 여부 확인): GET /api/health
     @Operation(summary = "헬스 체크", description = "인증 없이 백엔드의 HTTP 응답 가능 여부 확인")
     @ApiResponse(
             responseCode = "200",
             description = "헬스 체크 성공",
             useReturnTypeSchema = true,
-            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, examples = @ExampleObject(value = """
-                    {"success":true,"data":{"status":"UP"},"error":null}
-                    """))
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    examples = @ExampleObject(value = """
+                            {"success":true,"data":{"status":"UP"},"error":null}
+                            """)
+            )
     )
     @GetMapping(value = "/api/health", produces = MediaType.APPLICATION_JSON_VALUE)
     public CommonResponse<HealthResponse> health() {
