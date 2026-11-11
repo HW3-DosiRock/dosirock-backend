@@ -2,8 +2,12 @@ package com.dosirock.global.config;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.ProviderManager;
+import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
@@ -12,13 +16,25 @@ import org.springframework.security.web.SecurityFilterChain;
 @Configuration
 public class SecurityConfig {
 
-    // 회원가입 비밀번호 저장에 사용할 BCrypt 해시 생성기
+    // 회원가입 비밀번호 저장과 로그인 비밀번호 검증에 사용할 BCrypt 해시 처리
     @Bean
     public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
     }
 
-    // JWT 인증 적용 전까지 모든 요청을 허용하는 보안 필터 설정
+    // 이메일 사용자 조회와 BCrypt 비밀번호 비교를 수행하는 로그인 인증 구성
+    @Bean
+    public AuthenticationManager authenticationManager(
+            UserDetailsService userDetailsService,
+            PasswordEncoder passwordEncoder
+    ) {
+        DaoAuthenticationProvider provider = new DaoAuthenticationProvider(userDetailsService);
+        provider.setPasswordEncoder(passwordEncoder);
+        // 미가입 오류를 숨기고 시간 차이를 완화하는 Provider 기본 처리 유지
+        return new ProviderManager(provider);
+    }
+
+    // HTTP 요청의 보안 필터 체인 구성
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
@@ -29,6 +45,7 @@ public class SecurityConfig {
                 .sessionManagement(session ->
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 
+                // JWT 인증 적용 전까지 모든 경로에 인증 없이 접근 허용
                 .authorizeHttpRequests(auth -> auth
                         .anyRequest().permitAll());
 

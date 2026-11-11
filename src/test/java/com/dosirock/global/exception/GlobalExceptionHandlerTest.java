@@ -14,6 +14,8 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -45,6 +47,10 @@ class GlobalExceptionHandlerTest {
     // HTTP 요청을 보내고 응답을 검증하는 테스트 도구
     @Autowired
     private MockMvc mockMvc;
+
+    // 실제 사용자 조회 없이 SecurityConfig를 구성하기 위한 mock 객체
+    @MockitoBean
+    private UserDetailsService userDetailsService;
 
     // === 1. 예외별 HTTP 응답 검증 ===
 
