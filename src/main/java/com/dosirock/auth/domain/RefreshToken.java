@@ -52,4 +52,10 @@ public class RefreshToken {
         this.sessionId = sessionId;
         this.expiresAt = expiresAt;
     }
+
+    // 세션 식별자를 유지한 Refresh 토큰 해시와 만료 시각 교체
+    public void rotate(String tokenHash, Instant expiresAt) {
+        this.tokenHash = tokenHash;
+        this.expiresAt = expiresAt;
+    }
 }

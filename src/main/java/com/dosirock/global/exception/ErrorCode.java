@@ -26,6 +26,9 @@ public enum ErrorCode {
     // Access 토큰 누락, 검증 실패 또는 종료된 로그인 세션
     AUTH_ACCESS_TOKEN_INVALID(HttpStatus.UNAUTHORIZED, "인증이 필요합니다. 다시 로그인해 주세요."),
 
+    // 만료, 교체 또는 삭제되어 사용할 수 없는 Refresh 토큰
+    AUTH_REFRESH_TOKEN_INVALID(HttpStatus.UNAUTHORIZED, "로그인이 만료되었습니다. 다시 로그인해 주세요."),
+
     // 인증된 사용자의 접근 권한 부족
     AUTH_ACCESS_DENIED(HttpStatus.FORBIDDEN, "접근 권한이 없습니다."),
 

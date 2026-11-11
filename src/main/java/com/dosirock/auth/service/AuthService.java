@@ -86,6 +86,36 @@ public class AuthService {
         return new TokenResponse(accessToken, refreshToken);
     }
 
+    // 현재 Refresh 토큰 확인 후 같은 세션의 Access 토큰과 Refresh 토큰 재발급
+    @Transactional
+    public TokenResponse refresh(String rawRefreshToken) {
+        String tokenHash = hashRefreshToken(rawRefreshToken);
+        // 락 대기 전에는 사용자 ID만 조회
+        // 토큰을 먼저 읽으면 락 획득 후 재조회해도 이전 값이 그대로 반환되어 토큰이 바뀌었는지 알 수 없음
+        Long userId = refreshTokenRepository.findUserIdByTokenHash(tokenHash)
+                .orElseThrow(() -> new BusinessException(ErrorCode.AUTH_REFRESH_TOKEN_INVALID));
+
+        // 로그인, 재발급과 로그아웃의 같은 사용자 토큰 변경을 순서대로 처리할 행 락 획득
+        userRepository.findByIdForUpdate(userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.AUTH_REFRESH_TOKEN_INVALID));
+        RefreshToken current = refreshTokenRepository.findByUserId(userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.AUTH_REFRESH_TOKEN_INVALID));
+
+        // 락 대기 중 교체 또는 만료된 토큰 거부, 기존 유효 세션은 삭제하지 않음
+        Instant now = clock.instant();
+        if (!tokenHash.equals(current.getTokenHash()) || !now.isBefore(current.getExpiresAt())) {
+            throw new BusinessException(ErrorCode.AUTH_REFRESH_TOKEN_INVALID);
+        }
+
+        String refreshToken = generateRefreshToken();
+        current.rotate(hashRefreshToken(refreshToken), now.plus(REFRESH_TOKEN_EXPIRATION));
+        // 관리 중인 엔티티 변경을 UPDATE로 반영, 실패 시 기존 해시와 만료 시각 함께 롤백
+        refreshTokenRepository.flush();
+
+        String accessToken = jwtTokenProvider.createAccessToken(userId, current.getSessionId());
+        return new TokenResponse(accessToken, refreshToken);
+    }
+
     // 사용자 행 락 안에서 요청한 로그인 세션만 삭제
     @Transactional
     public void logout(Long userId, UUID sessionId) {

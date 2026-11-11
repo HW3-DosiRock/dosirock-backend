@@ -2,6 +2,8 @@ package com.dosirock.auth.repository;
 
 import com.dosirock.auth.domain.RefreshToken;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
 import java.util.Optional;
@@ -9,6 +11,10 @@ import java.util.UUID;
 
 // 사용자별 현재 Refresh 토큰과 로그인 세션을 관리하는 Repository
 public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Long> {
+
+    // 락 획득 전 토큰 해시로 사용자 ID만 조회, 현재 토큰은 락 안에서 별도 조회
+    @Query("SELECT r.user.id FROM RefreshToken r WHERE r.tokenHash = :tokenHash")
+    Optional<Long> findUserIdByTokenHash(@Param("tokenHash") String tokenHash);
 
     // 사용자 ID를 기준으로 현재 저장된 Refresh 토큰과 세션 조회
     Optional<RefreshToken> findByUserId(Long userId);

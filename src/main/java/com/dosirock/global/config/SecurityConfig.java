@@ -62,6 +62,7 @@ public class SecurityConfig {
         RequestMatcher publicRequestMatcher = new OrRequestMatcher(
                 PathPatternRequestMatcher.pathPattern(HttpMethod.POST, "/api/auth/signup"),
                 PathPatternRequestMatcher.pathPattern(HttpMethod.POST, "/api/auth/login"),
+                PathPatternRequestMatcher.pathPattern(HttpMethod.POST, "/api/auth/refresh"),
                 PathPatternRequestMatcher.pathPattern(HttpMethod.POST, "/api/auth/email-verifications"),
                 PathPatternRequestMatcher.pathPattern(HttpMethod.POST, "/api/auth/email-verifications/confirm"),
                 PathPatternRequestMatcher.pathPattern(HttpMethod.GET, "/api/health"),

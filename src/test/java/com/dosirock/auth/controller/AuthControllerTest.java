@@ -60,6 +60,7 @@ class AuthControllerTest {
 
     private static final String LOGIN_PATH = "/api/auth/login";
     private static final String LOGOUT_PATH = "/api/auth/logout";
+    private static final String REFRESH_PATH = "/api/auth/refresh";
     private static final String PASSWORD = "Dosirock12!";
     private static final Instant NOW = Instant.parse("2026-11-11T08:00:00Z");
 
@@ -164,10 +165,10 @@ class AuthControllerTest {
                 .andExpect(jsonPath("$.error.code").value("REQUEST_INVALID_FORMAT"));
     }
 
-    // 로그인으로 받은 토큰의 인증 성공과 로그아웃 후 세션 삭제 및 토큰 거부 확인
+    // 로그인으로 받은 토큰의 인증 성공과 로그아웃 후 Access 인증 및 Refresh 재발급 거부 확인
     @Test
-    @DisplayName("정상 로그아웃의 200 응답과 세션 삭제 및 기존 Access 토큰 거부")
-    void 정상_로그아웃의_200_응답과_세션_삭제_및_기존_Access_토큰_거부() throws Exception {
+    @DisplayName("정상 로그아웃의 200 응답과 세션 삭제 및 기존 토큰 사용 거부")
+    void 정상_로그아웃의_200_응답과_세션_삭제_및_기존_토큰_사용_거부() throws Exception {
         TokenResponse tokens = 로그인();
 
         로그아웃_요청("Bearer " + tokens.accessToken())
@@ -179,6 +180,7 @@ class AuthControllerTest {
         assertThat(refreshTokenRepository.findByUserId(user.getId())).isEmpty();
         assertThat(userRepository.existsByEmail(email)).isTrue();
         토큰_검증_실패_응답(로그아웃_요청("Bearer " + tokens.accessToken()));
+        재발급_거부_응답(재발급_요청(tokens.refreshToken()));
 
         // 앞선 인증 정보가 다음 요청에 남지 않는지 확인
         mockMvc.perform(post(LOGOUT_PATH))
@@ -360,6 +362,171 @@ class AuthControllerTest {
                         .value("AUTH_ACCESS_TOKEN_INVALID"))
                 .andExpect(jsonPath(logoutResponses + "['401'].headers['WWW-Authenticate'].schema.example")
                         .value("Bearer error=\"invalid_token\""));
+    }
+
+    // === 토큰 재발급 ===
+
+    // 재발급 후에도 기존 Access 토큰과 새 Access 토큰이 같은 세션을 인증하는지 확인
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @DisplayName("토큰 재발급 후 기존 Access 토큰과 새 Access 토큰의 인증 유지")
+    void 토큰_재발급_후_기존_Access_토큰과_새_Access_토큰의_인증_유지(boolean useNewAccessToken) throws Exception {
+        TokenResponse first = 로그인();
+        UUID sessionId = refreshTokenRepository.findByUserId(user.getId()).orElseThrow().getSessionId();
+
+        TokenResponse renewed = 재발급(first.refreshToken());
+
+        assertThat(renewed.refreshToken()).isNotEqualTo(first.refreshToken());
+        assertThat(refreshTokenRepository.findByUserId(user.getId()).orElseThrow().getSessionId()).isEqualTo(sessionId);
+        String accessToken = useNewAccessToken ? renewed.accessToken() : first.accessToken();
+        로그아웃_요청("Bearer " + accessToken).andExpect(status().isOk());
+    }
+
+    // Refresh 토큰 누락, 빈 값, 길이와 문자 형식 오류의 필드별 안내 확인
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{}", "{\"refreshToken\":null}", "{\"refreshToken\":\"\"}",
+            "{\"refreshToken\":\"short\"}", "{\"refreshToken\":\"+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"}"
+    })
+    @DisplayName("잘못된 재발급 요청의 필드별 400 응답")
+    void 잘못된_재발급_요청의_필드별_400_응답(String body) throws Exception {
+        mockMvc.perform(post(REFRESH_PATH).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.error.details.refreshToken").exists())
+                .andExpect(header().doesNotExist(HttpHeaders.WWW_AUTHENTICATE));
+    }
+
+    // 발급받은 토큰의 앞뒤 공백을 임의로 제거하지 않고 형식 오류로 거부하는지 확인
+    @Test
+    @DisplayName("앞뒤 공백이 포함된 Refresh 토큰의 400 응답")
+    void 앞뒤_공백이_포함된_Refresh_토큰의_400_응답() throws Exception {
+        TokenResponse first = 로그인();
+
+        재발급_요청(" " + first.refreshToken() + " ")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.error.details.refreshToken").exists());
+    }
+
+    // 파싱할 수 없는 재발급 JSON의 공통 형식 오류 확인
+    @Test
+    @DisplayName("잘못된 재발급 JSON의 400 응답")
+    void 잘못된_재발급_JSON의_400_응답() throws Exception {
+        mockMvc.perform(post(REFRESH_PATH).contentType(MediaType.APPLICATION_JSON).content("{"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("REQUEST_INVALID_FORMAT"));
+    }
+
+    // 교체된 이전 토큰과 미발급 토큰의 동일한 오류 응답 및 현재 세션 유지 확인
+    @Test
+    @DisplayName("이전 토큰과 미발급 토큰의 401 재발급 거부 및 현재 세션 유지")
+    void 이전_토큰과_미발급_토큰의_401_재발급_거부_및_현재_세션_유지() throws Exception {
+        TokenResponse first = 로그인();
+        TokenResponse renewed = 재발급(first.refreshToken());
+
+        재발급_거부_응답(재발급_요청(first.refreshToken()));
+        재발급_거부_응답(재발급_요청("A".repeat(43)));
+        로그아웃_요청("Bearer " + renewed.accessToken()).andExpect(status().isOk());
+    }
+
+    // 세션의 정확한 만료 시각에 공개 재발급 API도 거부되는지 확인
+    @Test
+    @DisplayName("만료된 Refresh 토큰의 401 재발급 거부")
+    void 만료된_Refresh_토큰의_401_재발급_거부() throws Exception {
+        TokenResponse first = 로그인();
+        Instant expiresAt = refreshTokenRepository.findByUserId(user.getId()).orElseThrow().getExpiresAt();
+        when(clock.instant()).thenReturn(expiresAt);
+
+        재발급_거부_응답(재발급_요청(first.refreshToken()));
+    }
+
+    // 만료되거나 잘못된 Access 헤더가 있어도 Refresh 토큰만으로 재발급하는지 확인
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @DisplayName("잘못되거나 만료된 Access 토큰을 첨부한 재발급 성공")
+    void 잘못되거나_만료된_Access_토큰을_첨부한_재발급_성공(boolean expired) throws Exception {
+        TokenResponse first = 로그인();
+        String accessToken = expired ? 테스트_JWT(true, false) : "not-a-jwt";
+
+        mockMvc.perform(post(REFRESH_PATH)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"refreshToken":"%s"}
+                                """.formatted(first.refreshToken())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.accessToken").isString())
+                .andExpect(jsonPath("$.data.refreshToken").value(matchesPattern("[A-Za-z0-9_-]{43}")));
+    }
+
+    // 재발급 경로의 공개 접근 표시, 토큰 요청 스키마와 상태별 응답 예시 확인
+    @Test
+    @DisplayName("Swagger 문서의 공개 재발급 API와 요청 및 응답 예시")
+    void Swagger_문서의_공개_재발급_API와_요청_및_응답_예시() throws Exception {
+        String operation = "$.paths['" + REFRESH_PATH + "'].post";
+        String responses = operation + ".responses";
+        String success = responses + "['200'].content['application/json']";
+        String badRequest = responses + "['400'].content['application/json']";
+        String unauthorized = responses + "['401'].content['application/json']";
+        String schema = "$.components.schemas.TokenRefreshRequest";
+
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath(operation + ".summary").value("토큰 재발급"))
+                .andExpect(jsonPath(operation + ".security").doesNotExist())
+                .andExpect(jsonPath(operation + ".requestBody.required").value(true))
+                .andExpect(jsonPath(operation + ".requestBody.content['application/json'].schema['$ref']")
+                        .value("#/components/schemas/TokenRefreshRequest"))
+                .andExpect(jsonPath(schema + ".required").value(containsInAnyOrder("refreshToken")))
+                .andExpect(jsonPath(schema + ".properties.refreshToken.pattern").value("[A-Za-z0-9_-]{43}"))
+                .andExpect(jsonPath(schema + ".properties.refreshToken.example")
+                        .value(matchesPattern("[A-Za-z0-9_-]{43}")))
+                .andExpect(jsonPath(responses).value(aMapWithSize(3)))
+                .andExpect(jsonPath(success + ".schema['$ref']")
+                        .value("#/components/schemas/CommonResponseTokenResponse"))
+                .andExpect(jsonPath(success + ".example.data.accessToken").isString())
+                .andExpect(jsonPath(success + ".example.data.refreshToken").isString())
+                .andExpect(jsonPath(badRequest + ".examples").value(aMapWithSize(2)))
+                .andExpect(jsonPath(badRequest + ".examples.VALIDATION_ERROR.value.error.code")
+                        .value("VALIDATION_ERROR"))
+                .andExpect(jsonPath(badRequest + ".examples.REQUEST_INVALID_FORMAT.value.error.code")
+                        .value("REQUEST_INVALID_FORMAT"))
+                .andExpect(jsonPath(unauthorized + ".examples.AUTH_REFRESH_TOKEN_INVALID.value.error.code")
+                        .value("AUTH_REFRESH_TOKEN_INVALID"))
+                .andExpect(jsonPath(responses + "['401'].headers['WWW-Authenticate'].schema.example").value("Bearer"));
+    }
+
+    // === 요청 및 응답 검증 보조 메서드 ===
+
+    // 재발급 API의 공통 성공 응답 검증 후 반환된 토큰 추출
+    private TokenResponse 재발급(String refreshToken) throws Exception {
+        String response = 재발급_요청(refreshToken)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.accessToken").isString())
+                .andExpect(jsonPath("$.data.refreshToken").isString())
+                .andExpect(jsonPath("$.error").hasJsonPath())
+                .andExpect(jsonPath("$.error").value(nullValue()))
+                .andReturn().getResponse().getContentAsString();
+        return objectMapper.treeToValue(objectMapper.readTree(response).path("data"), TokenResponse.class);
+    }
+
+    // Refresh 토큰만 본문에 전달하고 Access 인증 헤더 없이 재발급 요청
+    private ResultActions 재발급_요청(String refreshToken) throws Exception {
+        return mockMvc.perform(post(REFRESH_PATH).contentType(MediaType.APPLICATION_JSON).content("""
+                {"refreshToken":"%s"}
+                """.formatted(refreshToken)));
+    }
+
+    // Refresh 토큰 오류의 401 공통 본문과 invalid_token이 없는 기본 Bearer 헤더 확인
+    private void 재발급_거부_응답(ResultActions result) throws Exception {
+        result.andExpect(status().isUnauthorized())
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer"))
+                .andExpect(content().json("""
+                        {"success":false,"data":null,"error":{"code":"AUTH_REFRESH_TOKEN_INVALID",
+                        "message":"로그인이 만료되었습니다. 다시 로그인해 주세요.","details":null}}
+                        """, JsonCompareMode.STRICT));
     }
 
     // 정상 로그인 API 호출 후 실제 성공 응답에서 토큰 추출
