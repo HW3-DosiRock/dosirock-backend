@@ -3,6 +3,7 @@ package com.dosirock.auth.repository;
 import com.dosirock.auth.domain.RefreshToken;
 import org.springframework.data.jpa.repository.JpaRepository;
 
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -11,6 +12,9 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Long
 
     // 사용자 ID를 기준으로 현재 저장된 Refresh 토큰과 세션 조회
     Optional<RefreshToken> findByUserId(Long userId);
+
+    // 요청의 사용자와 세션 식별자가 일치하고 만료 시각 전인 현재 세션 존재 여부
+    boolean existsByUserIdAndSessionIdAndExpiresAtAfter(Long userId, UUID sessionId, Instant now);
 
     // 새 로그인 시 교체할 사용자의 기존 토큰과 세션 삭제
     void deleteByUserId(Long userId);

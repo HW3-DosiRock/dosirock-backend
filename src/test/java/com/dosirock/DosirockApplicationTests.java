@@ -40,6 +40,10 @@ class DosirockApplicationTests {
 
         mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.type").value("http"))
+                .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.scheme").value("bearer"))
+                .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.bearerFormat").value("JWT"))
+                .andExpect(jsonPath("$.security").doesNotExist())
                 .andExpect(jsonPath("$.paths['/api/health'].get.summary").value("헬스 체크"))
                 .andExpect(jsonPath("$.paths['/api/health'].get.security").doesNotExist())
                 .andExpect(jsonPath(responseContent + ".schema['$ref']")
