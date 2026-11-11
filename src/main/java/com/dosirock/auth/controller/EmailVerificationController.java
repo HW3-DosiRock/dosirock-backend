@@ -47,7 +47,6 @@ public class EmailVerificationController {
     @Operation(summary = "이메일 인증 코드 발송", description = """
             - 인증 없이 회원가입용 인증 코드 발송
             - 발송 성공 후 60초부터 재발송 가능, 재발송 성공 시 이전 코드 무효화
-            - 발송 오류 시 같은 이메일로 발송 요청 가능
             """)
     @ApiResponse(
             responseCode = "200",
@@ -114,7 +113,7 @@ public class EmailVerificationController {
 
     // 인증 코드 확인: POST /api/auth/email-verifications/confirm
     @Operation(summary = "이메일 인증 코드 확인", description = """
-            - 인증 없이 발송 요청과 같은 이메일, 인증 목적, 메일로 받은 코드 제출
+            - 인증 없이 발송된 이메일 인증 코드 확인
             - 발송 후 5분 미만의 최신 코드 확인, 성공 시 회원가입 토큰 발급
             - 다섯 번째 불일치 직후 해당 코드 차단, 만료 또는 차단 시 새 코드 요청
             """)
