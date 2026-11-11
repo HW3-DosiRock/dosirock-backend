@@ -3,6 +3,7 @@ package com.dosirock.auth.repository;
 import com.dosirock.auth.domain.EmailVerification;
 import com.dosirock.auth.domain.VerificationPurpose;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 import java.time.Instant;
@@ -35,4 +36,24 @@ public interface EmailVerificationRepository extends JpaRepository<EmailVerifica
 
     // 가입 완료 등 인증 목적을 달성한 이메일의 해당 목적 이력 전체 삭제
     void deleteByEmailAndPurpose(String email, VerificationPurpose purpose);
+
+    // 인증 코드가 만료된 이력 중 목적별 유효기간이 모두 끝난 이력 삭제
+    // 회원가입 토큰이 발급된 이력은 verifiedAt 기준의 추가 유효기간까지 확인
+    @Modifying
+    @Query("""
+            DELETE FROM EmailVerification verification
+            WHERE verification.expiresAt <= :now
+              AND (
+                  verification.purpose = com.dosirock.auth.domain.VerificationPurpose.PASSWORD_RESET
+                  OR (
+                      verification.purpose = com.dosirock.auth.domain.VerificationPurpose.SIGNUP
+                      AND (
+                          verification.verifiedAt IS NULL
+                          OR verification.signupTokenHash IS NULL
+                          OR verification.verifiedAt <= :signupTokenCutoff
+                      )
+                  )
+              )
+            """)
+    void deleteExpiredVerifications(Instant now, Instant signupTokenCutoff);
 }

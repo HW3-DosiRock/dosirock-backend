@@ -47,7 +47,7 @@ public class EmailVerificationService {
     // 회원가입 토큰 생성에 사용할 난수 길이: 32바이트
     private static final int SIGNUP_TOKEN_BYTE_LENGTH = 32;
     // 코드 확인 시각부터 회원가입 토큰 유효시간: 5분
-    private static final Duration SIGNUP_TOKEN_EXPIRATION = Duration.ofMinutes(5);
+    static final Duration SIGNUP_TOKEN_EXPIRATION = Duration.ofMinutes(5);
 
 
     // 6자리 인증 코드와 회원가입 토큰 생성에 사용하는 Java 표준 보안용 난수 생성기
