@@ -46,6 +46,8 @@ public class EmailVerificationService {
     private static final int MAX_ATTEMPT_COUNT = 5;
     // 회원가입 토큰 생성에 사용할 난수 길이: 32바이트
     private static final int SIGNUP_TOKEN_BYTE_LENGTH = 32;
+    // 코드 확인 시각부터 회원가입 토큰 유효시간: 5분
+    private static final Duration SIGNUP_TOKEN_EXPIRATION = Duration.ofMinutes(5);
 
 
     // 6자리 인증 코드와 회원가입 토큰 생성에 사용하는 Java 표준 보안용 난수 생성기
@@ -101,12 +103,12 @@ public class EmailVerificationService {
     }
 
     // 회원가입용 인증 코드 발송 및 재발송 대기시간 확인
-    // 재발송 확인부터 새 이력 저장까지 같은 이메일 잠금 유지
+    // 재발송 확인부터 새 이력 저장까지 같은 이메일 락 유지
     @Transactional
     public void sendVerificationCode(String rawEmail) {
         // 이메일 정규화(앞뒤 공백 제거 및 소문자 변환)
         String email = EmailNormalizer.normalize(rawEmail);
-        // 인증 이력이 없는 최초 발송에도 같은 이메일로 메일이 두 번 나가지 않도록 잠금 사용
+        // 인증 이력이 없는 최초 발송에도 같은 이메일로 메일이 두 번 나가지 않도록 락 사용
         emailVerificationRepository.lockSignupEmail(email);
 
         // 이미 가입된 주소에 대한 회원가입용 인증 코드 발송 거부
@@ -155,7 +157,7 @@ public class EmailVerificationService {
     public String confirmCode(String rawEmail, String rawCode) {
         // 이메일 정규화(앞뒤 공백 제거 및 소문자 변환)
         String email = EmailNormalizer.normalize(rawEmail);
-        // 발송과 확인이 동시에 처리되지 않도록 같은 이메일 잠금 사용
+        // 발송과 확인이 동시에 처리되지 않도록 같은 이메일 락 사용
         emailVerificationRepository.lockSignupEmail(email);
 
         // 재발송으로 대체된 코드를 제외하기 위한 최신 회원가입 인증 이력 1건 조회
@@ -204,6 +206,24 @@ public class EmailVerificationService {
                 .orElse(false);
     }
 
+    // 최신 인증 이력의 회원가입 토큰 검증 및 이메일 인증 완료 시각 반환
+    // 호출 전 해당 이메일의 락 획득 필요
+    Instant requireValidSignupToken(String email, String signupToken, Instant now) {
+        EmailVerification verification = emailVerificationRepository
+                .findTopByEmailAndPurposeOrderByCreatedAtDescIdDesc(email, VerificationPurpose.SIGNUP)
+                .orElseThrow(() -> new BusinessException(ErrorCode.AUTH_SIGNUP_TOKEN_INVALID));
+        Instant verifiedAt = verification.getVerifiedAt();
+        String signupTokenHash = verification.getSignupTokenHash();
+
+        // 회원가입 토큰 만료 기준: 인증 코드 발송 시각과 별개인 verifiedAt
+        if (verifiedAt == null || signupTokenHash == null
+                || !now.isBefore(verifiedAt.plus(SIGNUP_TOKEN_EXPIRATION))
+                || !matchesHash(signupToken, signupTokenHash)) {
+            throw new BusinessException(ErrorCode.AUTH_SIGNUP_TOKEN_INVALID);
+        }
+        return verifiedAt;
+    }
+
     // === 인증 코드와 회원가입 토큰 생성 및 해시 ===
 
     // SecureRandom을 사용한 6자리 숫자 코드 생성
@@ -239,13 +259,13 @@ public class EmailVerificationService {
         }
     }
 
-    // 입력한 코드의 HMAC 값과 DB에 저장된 HMAC 값의 일치 여부 확인
-    private boolean matchesHash(String rawCode, String expectedHash) {
+    // 입력한 인증 코드 또는 회원가입 토큰의 HMAC 값과 DB에 저장된 HMAC 값의 일치 여부 확인
+    private boolean matchesHash(String rawValue, String expectedHash) {
         // 비교 전에 두 16진수 해시 문자열을 바이트 배열로 디코딩
-        byte[] actualBytes = HexFormat.of().parseHex(hash(rawCode));
+        byte[] actualBytes = HexFormat.of().parseHex(hash(rawValue));
         byte[] expectedBytes = HexFormat.of().parseHex(expectedHash);
 
-        // MessageDigest.isEqual: 입력한 인증 코드로 계산한 해시와 DB에 저장된 해시가 같은지 비교
+        // MessageDigest.isEqual: 입력값으로 계산한 해시와 DB에 저장된 해시가 같은지 비교
         // 중간에 다른 바이트를 만나도 끝까지 비교하므로 어느 자리에서 처음 달랐는지가 비교 시간에 드러나는 것을 줄임
         return MessageDigest.isEqual(actualBytes, expectedBytes);
     }

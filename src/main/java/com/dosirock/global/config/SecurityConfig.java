@@ -4,14 +4,21 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 
-// 인증 기능 적용 전까지 모든 요청을 허용하는 임시 설정
-// spring-boot-starter-security 의존성만 있어도 모든 경로가 차단되고 임시 비밀번호가 발급되는 것을 막는 용도
-// #6에서 JWT 필터와 경로별 허용 규칙으로 교체
+// 비밀번호 해시와 HTTP 요청 접근 정책을 구성하는 보안 설정
 @Configuration
 public class SecurityConfig {
 
+    // 회원가입 비밀번호 저장에 사용할 BCrypt 해시 생성기
+    @Bean
+    public PasswordEncoder passwordEncoder() {
+        return new BCryptPasswordEncoder();
+    }
+
+    // JWT 인증 적용 전까지 모든 요청을 허용하는 보안 필터 설정
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http

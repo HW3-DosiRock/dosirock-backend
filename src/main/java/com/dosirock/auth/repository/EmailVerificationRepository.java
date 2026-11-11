@@ -12,8 +12,8 @@ import java.util.Optional;
 // 이메일 인증 이력 저장과 조회를 담당하는 Repository
 public interface EmailVerificationRepository extends JpaRepository<EmailVerification, Long> {
 
-    // 최초 발송 전에도 같은 이메일의 회원가입 인증 요청을 한 번에 하나씩 처리하기 위한 잠금
-    // pg_advisory_xact_lock: 트랜잭션이 끝나면 PostgreSQL이 자동으로 해제하는 잠금
+    // 최초 발송 전에도 같은 이메일의 회원가입 인증 요청을 한 번에 하나씩 처리하기 위한 락
+    // pg_advisory_xact_lock: 트랜잭션이 끝나면 PostgreSQL이 자동으로 해제하는 락
     @Query(value = "SELECT 1 FROM pg_advisory_xact_lock(hashtextextended('signup-email-verification:' || :email, 0))",
             nativeQuery = true)
     int lockSignupEmail(String email);
@@ -32,4 +32,7 @@ public interface EmailVerificationRepository extends JpaRepository<EmailVerifica
               AND verification.expiresAt > :requestedAt
             """)
     List<String> findUnexpiredCodeHashes(String email, VerificationPurpose purpose, Instant requestedAt);
+
+    // 가입 완료 등 인증 목적을 달성한 이메일의 해당 목적 이력 전체 삭제
+    void deleteByEmailAndPurpose(String email, VerificationPurpose purpose);
 }
