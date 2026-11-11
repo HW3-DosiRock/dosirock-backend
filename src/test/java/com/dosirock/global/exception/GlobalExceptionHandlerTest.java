@@ -1,6 +1,5 @@
 package com.dosirock.global.exception;
 
-import com.dosirock.global.config.SecurityConfig;
 import com.dosirock.global.response.CommonResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
@@ -10,6 +9,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestComponent;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
@@ -38,8 +38,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 // 공통 예외 처리의 HTTP 상태, 응답 헤더와 JSON 본문 검증
 // @WebMvcTest: 테스트용 Controller와 예외 처리 등 웹 계층 구성 로딩
 @WebMvcTest(GlobalExceptionHandlerTest.TestController.class)
-// @Import: 실제 SecurityConfig와 테스트용 Controller 등록
-@Import({SecurityConfig.class, GlobalExceptionHandlerTest.TestController.class})
+// 보안 필터와 분리하여 Controller의 공통 예외 응답만 검증
+@AutoConfigureMockMvc(addFilters = false)
+@Import(GlobalExceptionHandlerTest.TestController.class)
 class GlobalExceptionHandlerTest {
 
     // HTTP 요청을 보내고 응답을 검증하는 테스트 도구

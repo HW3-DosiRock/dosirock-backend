@@ -1,11 +1,13 @@
 package com.dosirock.global.exception;
 
 import com.dosirock.global.response.CommonResponse;
+import com.dosirock.global.security.SecurityExceptionHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.MessageSourceResolvable;
 import org.springframework.core.MethodParameter;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.util.StringUtils;
@@ -55,10 +57,16 @@ public class GlobalExceptionHandler {
                 e.getDetails()
         );
 
+        // 로그인 실패 등 401 응답의 기본 Bearer 인증 헤더 유지
+        HttpHeaders headers = new HttpHeaders();
+        if (errorCode.getStatus() == HttpStatus.UNAUTHORIZED) {
+            headers.set(HttpHeaders.WWW_AUTHENTICATE, SecurityExceptionHandler.BEARER_CHALLENGE);
+        }
+
         // 매개변수 3개의 toResponse() 호출
         return toResponse(
                 errorCode,
-                HttpHeaders.EMPTY,
+                headers,
                 error
         );
     }

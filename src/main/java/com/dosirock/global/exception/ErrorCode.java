@@ -20,6 +20,18 @@ public enum ErrorCode {
     // 서버에서 지원하지 않는 요청 본문의 미디어 타입
     REQUEST_MEDIA_TYPE_NOT_SUPPORTED(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "지원하지 않는 요청 미디어 타입입니다."),
 
+    // 미가입 이메일과 비밀번호 불일치를 구분하지 않는 로그인 실패
+    AUTH_LOGIN_FAILED(HttpStatus.UNAUTHORIZED, "이메일 또는 비밀번호가 올바르지 않습니다."),
+
+    // Access 토큰 누락, 검증 실패 또는 종료된 로그인 세션
+    AUTH_ACCESS_TOKEN_INVALID(HttpStatus.UNAUTHORIZED, "인증이 필요합니다. 다시 로그인해 주세요."),
+
+    // 만료, 교체 또는 삭제되어 사용할 수 없는 Refresh 토큰
+    AUTH_REFRESH_TOKEN_INVALID(HttpStatus.UNAUTHORIZED, "로그인이 만료되었습니다. 다시 로그인해 주세요."),
+
+    // 인증된 사용자의 접근 권한 부족
+    AUTH_ACCESS_DENIED(HttpStatus.FORBIDDEN, "접근 권한이 없습니다."),
+
     // 가입된 이메일로 인증 코드 발송 또는 회원가입 요청
     AUTH_EMAIL_ALREADY_REGISTERED(HttpStatus.CONFLICT, "이미 가입된 이메일입니다."),
 
