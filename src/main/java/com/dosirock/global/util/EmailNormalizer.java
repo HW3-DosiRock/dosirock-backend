@@ -6,7 +6,7 @@ import java.util.Locale;
 // users와 email_verifications의 CHECK 제약도 같은 형식의 이메일만 허용
 public final class EmailNormalizer {
 
-    // 객체를 만들 필요 없이 메서드만 쓰는 유틸리티라 생성자를 막아둠
+    // 생성자: 정적 메서드만 사용하는 유틸리티의 객체 생성 방지
     private EmailNormalizer() {
     }
 
