@@ -48,6 +48,10 @@ public class EmailVerification {
     @Column(name = "verified_at")
     private Instant verifiedAt;
 
+    // 회원가입 토큰 원문 대신 저장하는 해시값, 미발급 시 null
+    @Column(name = "signup_token_hash", length = 255)
+    private String signupTokenHash;
+
     // 인증 코드 입력 실패 횟수
     @Column(name = "attempt_count", nullable = false)
     private int attemptCount;
@@ -71,9 +75,10 @@ public class EmailVerification {
         this.createdAt = createdAt;
     }
 
-    // 인증 성공 시 코드 확인 완료 시각 기록
-    public void markVerified(Instant verifiedAt) {
+    // 인증 성공 시 코드 확인 완료 시각과 회원가입 토큰 해시 기록
+    public void markVerified(Instant verifiedAt, String signupTokenHash) {
         this.verifiedAt = verifiedAt;
+        this.signupTokenHash = signupTokenHash;
     }
 
     // 인증 코드 불일치 시 실패 횟수 증가

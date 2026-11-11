@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 // 애플리케이션의 HTTP 응답 가능 여부 확인
-@Tag(name = "헬스 체크")
+@Tag(name = "헬스 체크", description = "백엔드 HTTP 응답 가능 여부 확인")
 @RestController
 public class HealthController {
 

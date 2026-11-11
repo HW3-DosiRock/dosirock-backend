@@ -20,8 +20,14 @@ public enum ErrorCode {
     // 서버에서 지원하지 않는 요청 본문의 미디어 타입
     REQUEST_MEDIA_TYPE_NOT_SUPPORTED(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "지원하지 않는 요청 미디어 타입입니다."),
 
-    // 가입된 이메일로 회원가입 인증 코드 발송 요청
+    // 가입된 이메일로 인증 코드 발송 또는 회원가입 요청
     AUTH_EMAIL_ALREADY_REGISTERED(HttpStatus.CONFLICT, "이미 가입된 이메일입니다."),
+
+    // 최신 인증 이력에서 사용할 수 없는 회원가입 토큰
+    AUTH_SIGNUP_TOKEN_INVALID(HttpStatus.CONFLICT, "이메일 인증을 다시 진행해 주세요."),
+
+    // 서버에서 적용 중인 문서와 일치하지 않는 약관 동의 버전
+    AUTH_AGREEMENT_VERSION_MISMATCH(HttpStatus.CONFLICT, "최신 약관을 확인하고 다시 동의해 주세요."),
 
     // 이메일 인증 코드 발송 내역 없음
     AUTH_VERIFICATION_NOT_FOUND(HttpStatus.CONFLICT, "인증 코드를 먼저 요청해 주세요."),
