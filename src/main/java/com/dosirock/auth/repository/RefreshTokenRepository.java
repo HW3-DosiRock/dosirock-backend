@@ -2,6 +2,7 @@ package com.dosirock.auth.repository;
 
 import com.dosirock.auth.domain.RefreshToken;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -27,4 +28,9 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Long
 
     // 요청한 세션만 삭제하여 이전 로그아웃 요청의 새 로그인 세션 삭제 방지
     void deleteByUserIdAndSessionId(Long userId, UUID sessionId);
+
+    // 만료 시각이 현재 시각과 같거나 이전인 토큰과 세션 정보 일괄 삭제
+    @Modifying
+    @Query("DELETE FROM RefreshToken token WHERE token.expiresAt <= :now")
+    void deleteExpiredTokens(@Param("now") Instant now);
 }
