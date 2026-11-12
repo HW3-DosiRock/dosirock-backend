@@ -343,12 +343,12 @@ feat: 요일별 도시락 구성 교체 API 추가 (#12)
 
 ## 환경 설정
 
-* API 인증키·DB 접속정보 등 민감정보의 서버 환경변수 관리
+* API 인증키, DB 접속정보 등 민감정보의 서버 환경변수 관리
 * aT와 KAPE는 공공데이터 인증키 `DATA_API_KEY` 공유, OpenAI는 `OPENAI_API_KEY` 사용
 * 로컬 `.env` 및 실제 비밀값의 Git 추적 제외
 * 값이 없는 `.env.example`을 통한 필요한 환경변수 목록 공유
 * Spring Boot 설정에서 환경변수 참조
-* iOS 앱에 외부 AI·공공데이터 API 인증키 포함 제외
+* iOS 앱에 외부 AI, 공공데이터 API 인증키 포함 제외
 * 외부 API 호출의 백엔드 서버 일원화
 
 <br>
@@ -359,7 +359,8 @@ feat: 요일별 도시락 구성 교체 API 추가 (#12)
 
 1. GitHub Actions에서 빌드·테스트 수행
 2. Docker 이미지 발행 (전체 커밋 해시 태그 + `latest`)
-3. SSH로 EC2 접속 후 `docker compose pull app && docker compose up -d app`
+3. SSH 호스트 키 확인 후 배포 파일과 커밋 해시 이미지 반영
+4. Docker Compose 서비스 실행과 HTTPS 헬스체크
 
 | 항목 | 구성 |
 |---|---|
@@ -367,9 +368,11 @@ feat: 요일별 도시락 구성 교체 API 추가 (#12)
 | 서버 | AWS EC2 (Docker Compose) |
 | 데이터베이스 | EC2 PostgreSQL 컨테이너 + 볼륨 |
 | 도메인 | `dosirock.duckdns.org` |
-| HTTPS | Caddy 리버스 프록시, Let's Encrypt 자동 발급 |
+| HTTPS | Caddy 리버스 프록시, 공인 인증서 자동 발급과 갱신 |
 | DB 마이그레이션 | 앱 기동 시 Flyway 실행 |
 
-Repository Secrets: `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`, `EC2_HOST`, `EC2_USER`, `EC2_SSH_KEY`
+Repository Secrets: `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`, `EC2_HOST`, `EC2_USER`, `EC2_SSH_KEY`, `EC2_HOST_KEY`
+
+서버 준비와 배포 절차는 `docs/ci-cd.md` 참조
 
 iOS App Transport Security 기준 충족을 위한 HTTPS 도메인 운영
