@@ -3,7 +3,7 @@ spring:
     name: dosirock
 
   # 프로젝트 루트의 .env 파일을 환경설정 파일로 불러옴
-  # optional: 없어도 오류X (CI·운영은 환경변수로 직접 주입)
+  # optional: 없어도 오류X (CI, 운영은 환경변수로 직접 주입)
   config:
     import: "optional:file:./.env[.properties]"
 
@@ -15,13 +15,30 @@ spring:
     password: ${DB_PASSWORD}
     driver-class-name: org.postgresql.Driver
 
+  # 이메일 인증 코드를 발송할 Gmail SMTP 연결
+  mail:
+    host: smtp.gmail.com
+    port: 587
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    default-encoding: UTF-8
+    properties:
+      # SMTP 인증과 STARTTLS 암호화 연결 설정
+      "[mail.smtp.auth]": true
+      "[mail.smtp.starttls.enable]": true
+      "[mail.smtp.starttls.required]": true
+      # SMTP 연결, 읽기, 쓰기 제한시간: 각각 5초
+      "[mail.smtp.connectiontimeout]": 5000
+      "[mail.smtp.timeout]": 5000
+      "[mail.smtp.writetimeout]": 5000
+
   jpa:
     # Controller 응답을 만드는 시점까지 DB 연결을 계속 잡고 있지 않도록 함
     # 필요한 연관 데이터는 Service의 트랜잭션 안에서 조회
     open-in-view: false
     hibernate:
       # Entity와 실제 DB 테이블이 일치하는지만 검사
-      # 테이블 생성·수정은 Hibernate가 아니라 Flyway SQL로만 관리
+      # 테이블 생성 및 수정은 Hibernate가 아니라 Flyway SQL로만 관리
       ddl-auto: validate
     properties:
       hibernate:
@@ -44,6 +61,22 @@ spring:
     init:
       # DB 초기화 방법을 Flyway 하나로 통일 (schema.sql/data.sql 자동 실행 끔)
       mode: never
+
+# Access JWT 서명과 검증 설정
+jwt:
+  # 이메일 인증용 HMAC 키와 구분하는 JWT 전용 서명키
+  secret-base64: ${JWT_SECRET_BASE64}
+  # iss: 토큰을 발급한 서비스
+  issuer: dosirock
+  # aud: 토큰을 사용할 백엔드 API
+  audience: dosirock-api
+  # Access 토큰 유효기간: 30분
+  access-token-expiration: 30m
+
+# 이메일 인증 코드 해시 계산용 서버 전용 비밀키
+email:
+  verification:
+    hmac-secret-base64: ${EMAIL_VERIFICATION_HMAC_SECRET_BASE64}
 
 server:
   # SERVER_PORT가 없으면 기본 포트 8080으로 실행
