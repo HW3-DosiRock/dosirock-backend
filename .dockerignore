@@ -1,0 +1,13 @@
+# 이미지 빌드에 필요한 파일만 포함
+**
+!Dockerfile
+!.dockerignore
+!gradlew
+!build.gradle
+!settings.gradle
+!gradle/
+!gradle/**
+!src/
+src/**
+!src/main/
+!src/main/**
