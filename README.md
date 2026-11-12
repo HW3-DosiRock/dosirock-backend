@@ -357,22 +357,21 @@ feat: 요일별 도시락 구성 교체 API 추가 (#12)
 
 `main` 브랜치 Push 기준 자동 배포
 
-1. GitHub Actions에서 빌드·테스트 수행
-2. Docker 이미지 발행 (전체 커밋 해시 태그 + `latest`)
-3. SSH 호스트 키 확인 후 배포 파일과 커밋 해시 이미지 반영
-4. Docker Compose 서비스 실행과 HTTPS 헬스체크
+1. GitHub Actions에서 빌드, 테스트 수행
+2. 커밋 해시 태그 이미지 발행과 `latest` 태그 적용
+3. OIDC와 IAM 역할로 배포 러너 IP의 SSH 접속 허용
+4. SSH 호스트 키 확인 후 배포 파일과 커밋 해시 태그 이미지 반영
+5. Docker Compose 서비스 실행과 HTTPS 헬스체크, SSH 임시 허용 회수
 
-| 항목 | 구성 |
-|---|---|
-| 이미지 저장소 | Docker Hub |
-| 서버 | AWS EC2 (Docker Compose) |
-| 데이터베이스 | EC2 PostgreSQL 컨테이너 + 볼륨 |
-| 도메인 | `dosirock.duckdns.org` |
+| 항목 | 구성                              |
+|---|---------------------------------|
+| 이미지 저장소 | Docker Hub                      |
+| 서버 | AWS EC2 (Docker Compose)        |
+| 데이터베이스 | EC2 PostgreSQL 컨테이너 + 볼륨        |
+| 도메인 | `dosirock.duckdns.org`          |
 | HTTPS | Caddy 리버스 프록시, 공인 인증서 자동 발급과 갱신 |
-| DB 마이그레이션 | 앱 기동 시 Flyway 실행 |
+| DB 마이그레이션 | 앱 시작 시 Flyway 실행                |
 
-Repository Secrets: `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`, `EC2_HOST`, `EC2_USER`, `EC2_SSH_KEY`, `EC2_HOST_KEY`
+서버 준비와 배포 절차, 필요한 Secrets는 `docs/ci-cd.md` 참조
 
-서버 준비와 배포 절차는 `docs/ci-cd.md` 참조
-
-iOS App Transport Security 기준 충족을 위한 HTTPS 도메인 운영
+iOS App Transport Security 기준 충족을 위한 HTTPS 도메인 구성
