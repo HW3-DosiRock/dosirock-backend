@@ -45,4 +45,7 @@ dependencies {
 
 tasks.named('test') {
 	useJUnitPlatform()
+
+	// 테스트 실행 JVM의 힙 크기: 기본값 512MB에서 1GB로 상향
+	maxHeapSize = '1g'
 }
