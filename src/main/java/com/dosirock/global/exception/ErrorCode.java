@@ -44,6 +44,12 @@ public enum ErrorCode {
     // 이메일 인증 코드 발송 내역 없음
     AUTH_VERIFICATION_NOT_FOUND(HttpStatus.CONFLICT, "인증 코드를 먼저 요청해 주세요."),
 
+    // 코드 확인이 완료되지 않은 인증 이력으로 비밀번호 변경 요청
+    AUTH_VERIFICATION_NOT_CONFIRMED(HttpStatus.CONFLICT, "이메일 인증을 먼저 완료해 주세요."),
+
+    // 현재 비밀번호와 같은 비밀번호로 변경 요청
+    AUTH_PASSWORD_SAME_AS_CURRENT(HttpStatus.BAD_REQUEST, "현재 비밀번호와 다른 비밀번호를 입력해 주세요."),
+
     // 확인이 끝난 인증 코드의 재사용
     AUTH_VERIFICATION_ALREADY_USED(HttpStatus.CONFLICT, "이미 사용된 인증 코드입니다."),
 

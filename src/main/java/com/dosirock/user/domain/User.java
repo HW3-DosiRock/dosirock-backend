@@ -72,4 +72,9 @@ public class User {
         this.nickname = nickname;
         this.emailVerifiedAt = emailVerifiedAt;
     }
+
+    // 새 비밀번호의 BCrypt 해시 반영
+    public void changePasswordHash(String passwordHash) {
+        this.passwordHash = passwordHash;
+    }
 }

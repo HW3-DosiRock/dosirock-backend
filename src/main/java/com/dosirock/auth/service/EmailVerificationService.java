@@ -185,23 +185,7 @@ public class EmailVerificationService {
         if (verification.getVerifiedAt() != null) {
             throw new BusinessException(ErrorCode.AUTH_VERIFICATION_ALREADY_USED);
         }
-        Instant now = clock.instant();
-
-        // 만료 시각 전까지만 유효하므로 expiresAt과 같은 순간부터 만료 처리
-        if (!now.isBefore(verification.getExpiresAt())) {
-            throw new BusinessException(ErrorCode.AUTH_VERIFICATION_EXPIRED);
-        }
-
-        // 5번째 불일치 이후에는 올바른 코드를 입력해도 확인 거부
-        if (verification.getAttemptCount() >= MAX_ATTEMPT_COUNT) {
-            throw new BusinessException(ErrorCode.AUTH_VERIFICATION_ATTEMPT_LIMIT_REACHED);
-        }
-
-        // 입력 코드의 해시가 다르면 실패 횟수를 증가시킨 뒤 롤백 제외 대상으로 지정한 예외 발생
-        if (!matchesHash(rawCode, verification.getCodeHash())) {
-            verification.increaseAttemptCount();
-            throw new VerificationCodeMismatchException();
-        }
+        Instant now = validateCode(verification, rawCode);
 
         if (purpose == VerificationPurpose.PASSWORD_RESET) {
             // 재설정은 확인 시각만 기록하고 최초 코드 만료 시각 유지
@@ -229,6 +213,41 @@ public class EmailVerificationService {
             return emailVerificationRepository.findFirstByEmailAndPurposeOrderByCreatedAtDescIdDesc(email, purpose);
         }
         return emailVerificationRepository.findTopByEmailAndPurposeOrderByCreatedAtDescIdDesc(email, purpose);
+    }
+
+    // 비밀번호 변경 전 최신 재설정 코드와 확인 완료 여부 재검증
+    // 호출 전 사용자 행 락 획득, 호출 Service의 트랜잭션에서 실패 횟수와 변경을 함께 관리
+    void validatePasswordResetAuthorization(String email, String rawCode) {
+        EmailVerification verification = findLatestVerification(email, VerificationPurpose.PASSWORD_RESET)
+                .orElseThrow(() -> new BusinessException(ErrorCode.AUTH_VERIFICATION_NOT_FOUND));
+
+        // 확인 후에도 최초 코드 만료 시각과 불일치 횟수 기준 유지
+        validateCode(verification, rawCode);
+        if (verification.getVerifiedAt() == null) {
+            throw new BusinessException(ErrorCode.AUTH_VERIFICATION_NOT_CONFIRMED);
+        }
+    }
+
+    // 코드 만료, 실패 횟수와 해시 검증 및 만료 판정 시각 반환
+    private Instant validateCode(EmailVerification verification, String rawCode) {
+        Instant now = clock.instant();
+
+        // 만료 시각 전까지만 유효하므로 expiresAt과 같은 순간부터 만료 처리
+        if (!now.isBefore(verification.getExpiresAt())) {
+            throw new BusinessException(ErrorCode.AUTH_VERIFICATION_EXPIRED);
+        }
+
+        // 5번째 불일치 이후에는 올바른 코드를 입력해도 확인 거부
+        if (verification.getAttemptCount() >= MAX_ATTEMPT_COUNT) {
+            throw new BusinessException(ErrorCode.AUTH_VERIFICATION_ATTEMPT_LIMIT_REACHED);
+        }
+
+        // 입력 코드의 해시가 다르면 실패 횟수를 증가시킨 뒤 롤백 제외 대상으로 지정한 예외 발생
+        if (!matchesHash(rawCode, verification.getCodeHash())) {
+            verification.increaseAttemptCount();
+            throw new VerificationCodeMismatchException();
+        }
+        return now;
     }
 
     // 회원가입 단계에서 사용할 최신 인증 요청의 확인 완료 여부 조회
