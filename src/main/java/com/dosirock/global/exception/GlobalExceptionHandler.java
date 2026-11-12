@@ -129,7 +129,7 @@ public class GlobalExceptionHandler {
     // 요청 형식 오류: 잘못된 JSON, 타입 불일치, 필수 파라미터 누락 처리
     // 아래 세 종류의 예외를 REQUEST_INVALID_FORMAT으로 통일하여 HTTP 400 반환
     @ExceptionHandler({
-            HttpMessageNotReadableException.class,         // 잘못된 JSON 또는 요청 본문 읽기·변환 실패
+            HttpMessageNotReadableException.class,         // 잘못된 JSON 또는 요청 본문 읽기, 변환 실패
             MethodArgumentTypeMismatchException.class,     // 정수가 필요한 곳에 문자열을 전달하는 등 타입 불일치
             MissingServletRequestParameterException.class  // 필수 @RequestParam 누락
     })

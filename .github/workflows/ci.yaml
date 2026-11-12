@@ -16,7 +16,7 @@ permissions:
   contents: read
 
 # PR과 dev는 새 Push 시 이전 실행 취소
-# main은 이후 추가할 배포 Job이 중간에 끊기지 않도록 취소 제외
+# main은 이미지 발행 및 배포가 중간에 끊기지 않도록 취소 제외
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
@@ -74,3 +74,404 @@ jobs:
       # 컴파일과 전체 테스트를 함께 수행하는 CI 핵심 단계
       - name: Gradle 빌드 및 테스트
         run: ./gradlew build --no-daemon
+
+  # 빌드와 테스트 성공 후 main 커밋의 Docker Hub 이미지 발행
+  publish-docker-image:
+    name: Docker 이미지 발행
+    needs: build-and-test
+    runs-on: ubuntu-latest
+
+    # PR과 dev Push 제외, 빌드와 테스트에 성공한 main Push 전용 이미지 발행
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+
+    # 해시 태그와 latest 태그에 공통으로 사용하는 공개 이미지 이름
+    env:
+      IMAGE_NAME: chaei388/dosirock-backend
+
+    steps:
+      # Dockerfile과 애플리케이션 소스가 포함된 현재 커밋 확인
+      - name: 저장소 코드 확인
+        uses: actions/checkout@v6
+
+      # 이미지 빌드와 GitHub Actions 레이어 캐시를 위한 Buildx 환경 구성
+      - name: Docker Buildx 설정
+        uses: docker/setup-buildx-action@v4
+
+      # Docker Hub 계정 비밀번호 대신 Secrets에 등록된 Access Token 사용
+      - name: Docker Hub 로그인
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # 커밋 해시 태그 이미지(해당 커밋의 코드로 빌드한 이미지)와 latest 태그 발행
+      # 전체 커밋 해시는 배포 버전 지정, latest는 최근 발행 이미지 표시
+      # platforms: EC2의 x86 아키텍처에 맞춘 linux/amd64 이미지 생성
+      - name: Docker 이미지 빌드와 업로드
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ env.IMAGE_NAME }}:${{ github.sha }}
+            ${{ env.IMAGE_NAME }}:latest
+          cache-from: type=gha,scope=dosirock-backend
+          cache-to: type=gha,mode=max,scope=dosirock-backend
+
+  # 이미지 발행 성공 후 EC2 서비스 갱신과 HTTPS 정상 응답 확인
+  deploy-ec2:
+    name: EC2 배포
+    needs: publish-docker-image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    # 비공개 소스 조회와 AWS 임시 권한 발급용 OIDC 토큰(id-token)에 필요한 배포 Job 전용 권한
+    permissions:
+      contents: read
+      id-token: write
+
+    # PR과 dev Push 제외, main Push 전용 서버 배포
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+
+    env:
+      DEPLOY_DIR: /home/ubuntu/dosirock
+      HEALTH_URL: https://dosirock.duckdns.org/api/health
+      EC2_HOST: ${{ secrets.EC2_HOST }}
+      EC2_USER: ${{ secrets.EC2_USER }}
+      AWS_REGION: ap-northeast-2
+      AWS_RETRY_MODE: standard
+      AWS_MAX_ATTEMPTS: '3'
+      EC2_SECURITY_GROUP_ID: ${{ secrets.EC2_SECURITY_GROUP_ID }}
+      # 관리자 규칙과 구분할 저장소 및 워크플로 전용 설명
+      SSH_RULE_PREFIX: 'gha:${{ github.repository }}:ci-main:'
+      SSH_RULE_DESCRIPTION: 'gha:${{ github.repository }}:ci-main:${{ github.run_id }}:${{ github.run_attempt }}'
+
+    steps:
+      # 발행한 이미지와 같은 커밋의 배포 파일 확인
+      - name: 저장소 코드 확인
+        uses: actions/checkout@v6
+
+      # 잘못된 프록시 설정의 서버 반영 방지를 위한 사전 검사
+      - name: Caddy 설정 검사
+        run: |
+          docker run --rm --network none \
+            --mount "type=bind,source=$PWD/Caddyfile,target=/etc/caddy/Caddyfile,readonly" \
+            caddy:2 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+
+      # 비밀키와 사전 확인한 서버 호스트 키의 임시 파일 구성
+      - name: SSH 접속 정보 준비
+        env:
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          EC2_HOST_KEY: ${{ secrets.EC2_HOST_KEY }}
+        run: |
+          set -euo pipefail
+          : "${EC2_HOST:?EC2_HOST 설정 필요}"
+          : "${EC2_USER:?EC2_USER 설정 필요}"
+          : "${EC2_SSH_KEY:?EC2_SSH_KEY 설정 필요}"
+          : "${EC2_HOST_KEY:?EC2_HOST_KEY 설정 필요}"
+
+          umask 077
+          printf '%s\n' "$EC2_SSH_KEY" | tr -d '\r' > "$RUNNER_TEMP/dosirock_ec2_key"
+          printf '%s\n' "$EC2_HOST_KEY" | tr -d '\r' > "$RUNNER_TEMP/dosirock_known_hosts"
+
+          # 파일 전송과 서버 실행 단계에서 함께 사용할 SSH 접속 설정
+          cat > "$RUNNER_TEMP/dosirock_ssh_config" <<SSH_CONFIG
+          Host dosirock-ec2
+            HostName $EC2_HOST
+            User $EC2_USER
+            IdentityFile "$RUNNER_TEMP/dosirock_ec2_key"
+            UserKnownHostsFile "$RUNNER_TEMP/dosirock_known_hosts"
+            StrictHostKeyChecking yes
+            IdentitiesOnly yes
+            BatchMode yes
+            ConnectTimeout 10
+            ServerAliveInterval 15
+            ServerAliveCountMax 3
+          SSH_CONFIG
+
+      # 이전 실행과 현재 실행의 규칙 회수에 공통으로 사용할 임시 스크립트
+      - name: SSH 규칙 관리 준비
+        run: |
+          set -euo pipefail
+          : "${EC2_SECURITY_GROUP_ID:?EC2_SECURITY_GROUP_ID 설정 필요}"
+          if [[ ! "$EC2_SECURITY_GROUP_ID" =~ ^sg-[0-9a-f]+$ ]]; then
+            echo 'EC2_SECURITY_GROUP_ID 형식이 올바르지 않습니다.' >&2
+            exit 1
+          fi
+
+          umask 077
+          cat > "$RUNNER_TEMP/dosirock_ssh_rules.sh" <<'RULES'
+          #!/usr/bin/env bash
+          set -euo pipefail
+
+          # stale은 이전 실행, current는 이번 실행이 만든 규칙만 선택
+          case "${1:?규칙 정리 대상 지정 필요}" in
+            stale)
+              condition="starts_with(Description || '', '$SSH_RULE_PREFIX') && Description != '$SSH_RULE_DESCRIPTION'"
+              ;;
+            current)
+              condition="Description == '$SSH_RULE_DESCRIPTION'"
+              ;;
+            *)
+              echo '지원하지 않는 규칙 정리 대상입니다.' >&2
+              exit 1
+              ;;
+          esac
+          query="SecurityGroupRules[?
+            IsEgress==\`false\` && IpProtocol=='tcp' &&
+            FromPort==\`22\` && ToPort==\`22\` &&
+            ends_with(CidrIpv4 || '', '/32') && ($condition)
+          ].SecurityGroupRuleId"
+
+          # 삭제 후 재조회로 회수 확인, 반영 지연과 이미 삭제된 규칙도 재확인
+          for attempt in 1 2 3 4; do
+            if ! rule_text=$(aws ec2 describe-security-group-rules \
+              --filters "Name=group-id,Values=$EC2_SECURITY_GROUP_ID" \
+              --query "$query" --output text --no-cli-pager \
+              --cli-connect-timeout 5 --cli-read-timeout 15); then
+              echo '::error::SSH 규칙 회수 여부 미확인: 보안 그룹 조회에 실패했습니다.'
+              exit 1
+            fi
+            if [[ -z "$rule_text" || "$rule_text" == None ]]; then
+              # 생성 응답 유실과 조회 반영 지연을 고려한 이번 실행 규칙 재확인
+              if [[ "$1" == current && "$attempt" -lt 4 ]]; then
+                sleep 2
+                continue
+              fi
+              echo '대상 SSH 임시 규칙 없음 확인'
+              exit 0
+            fi
+            if (( attempt == 4 )); then
+              echo '::error::SSH 임시 규칙이 남아 있습니다. 서버 상태와 잔여 규칙을 확인해 주세요.'
+              exit 1
+            fi
+
+            # 여러 페이지의 줄바꿈과 탭으로 구분된 규칙 ID를 배열로 변환
+            rule_text=${rule_text//$'\n'/ }
+            read -r -a rule_ids <<< "$rule_text"
+            for rule_id in "${rule_ids[@]}"; do
+              if [[ ! "$rule_id" =~ ^sgr-[0-9a-f]+$ ]]; then
+                echo '::error::조회한 SSH 규칙 ID의 형식이 올바르지 않습니다.'
+                exit 1
+              fi
+            done
+
+            # 전달받은 ID는 조회 조건(이번 실행 설명, 인바운드 TCP 22번, /32)을 만족할 때만 사용
+            if [[ "$1" == current && -n "${RULE_ID:-}" && " ${rule_ids[*]} " == *" $RULE_ID "* ]]; then
+              rule_ids=("$RULE_ID")
+            fi
+            if ! aws ec2 revoke-security-group-ingress \
+              --group-id "$EC2_SECURITY_GROUP_ID" --security-group-rule-ids "${rule_ids[@]}" \
+              --no-cli-pager --cli-connect-timeout 5 --cli-read-timeout 15 > /dev/null; then
+              echo 'SSH 규칙 삭제 결과 재확인'
+            fi
+            sleep 2
+          done
+          RULES
+
+      # OIDC 토큰으로 신원을 증명해 IAM 역할(허용 작업을 미리 정해둔 AWS 자격)을 맡는 방식
+      # 만료 없는 액세스 키를 Secrets에 저장하지 않음
+      - name: AWS 임시 권한 획득
+        id: aws_credentials
+        timeout-minutes: 2
+        uses: aws-actions/configure-aws-credentials@v6.3.0
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: github-${{ github.run_id }}-${{ github.run_attempt }}
+          # Job 제한 15분보다 긴 수명으로 SSH 규칙 회수에 필요한 자격 증명 여유 확보
+          role-duration-seconds: 3600
+          retry-max-attempts: 3
+          mask-aws-account-id: true
+
+      # 러너(워크플로 실행용 가상머신)의 공인 IPv4 확인, 조회 실패 시 전체 공개로 우회하지 않음
+      - name: 배포 러너 IP 확인
+        id: runner_ip
+        run: |
+          set -euo pipefail
+          runner_ip=$(curl --fail --silent --show-error --ipv4 \
+            --connect-timeout 5 --max-time 10 --retry 2 --retry-delay 2 \
+            https://checkip.amazonaws.com)
+          cidr=$(python3 - "$runner_ip" <<'IP'
+          import ipaddress
+          import sys
+
+          address = ipaddress.IPv4Address(sys.argv[1].strip())
+          if not address.is_global or address.is_multicast:
+              raise SystemExit('배포 러너의 공인 IPv4 주소 확인이 필요합니다.')
+          print(f'{address}/32')
+          IP
+          )
+          echo "cidr=$cidr" >> "$GITHUB_OUTPUT"
+
+      # 동시 main 배포 방지 상태에서 이 워크플로의 이전 실행 잔여 규칙 정리
+      - name: 이전 배포의 SSH 규칙 정리
+        timeout-minutes: 2
+        run: bash "$RUNNER_TEMP/dosirock_ssh_rules.sh" stale
+
+      # 이번 실행의 러너 IP에 TCP 22번만 허용, 회수에 사용할 ID 전달
+      - name: 배포 러너의 SSH 임시 허용
+        id: allow_ssh
+        timeout-minutes: 2
+        env:
+          RUNNER_CIDR: ${{ steps.runner_ip.outputs.cidr }}
+        run: |
+          set -euo pipefail
+          rule_id=$(aws ec2 authorize-security-group-ingress \
+            --group-id "$EC2_SECURITY_GROUP_ID" \
+            --ip-permissions "IpProtocol=tcp,FromPort=22,ToPort=22,IpRanges=[{CidrIp=$RUNNER_CIDR,Description=$SSH_RULE_DESCRIPTION}]" \
+            --query 'SecurityGroupRules[0].SecurityGroupRuleId' --output text \
+            --no-cli-pager --cli-connect-timeout 5 --cli-read-timeout 15)
+          if [[ ! "$rule_id" =~ ^sgr-[0-9a-f]+$ ]]; then
+            echo 'SSH 임시 규칙 ID 확인에 실패했습니다. 회수 단계에서 실행 식별자로 조회합니다.' >&2
+            exit 1
+          fi
+          echo "rule_id=$rule_id" >> "$GITHUB_OUTPUT"
+
+      # SSH 접속 확인과 서비스 실행에 필요한 배포 파일 전송
+      - name: SSH 접속과 배포 파일 전송
+        run: |
+          set -euo pipefail
+
+          # SSH 허용 규칙의 반영 지연에 대비한 접속 재시도
+          for attempt in 1 2 3; do
+            echo "SSH 접속과 배포 디렉터리 준비: $attempt/3"
+            # shellcheck disable=SC2029
+            if ssh -F "$RUNNER_TEMP/dosirock_ssh_config" dosirock-ec2 "mkdir -p '$DEPLOY_DIR'"; then
+              break
+            else
+              status=$?
+              if (( attempt == 3 )); then
+                exit "$status"
+              fi
+            fi
+            sleep 3
+          done
+          echo '배포 파일 전송'
+          scp -F "$RUNNER_TEMP/dosirock_ssh_config" \
+            docker-compose.yaml Caddyfile deploy.env.example "dosirock-ec2:$DEPLOY_DIR/"
+
+      # 서버 .env와 DB 데이터 및 인증서를 유지한 해시 태그 기반 서비스 실행
+      - name: 서버 서비스 실행
+        env:
+          DEPLOY_IMAGE_TAG: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          # DEPLOY: 서버 명령의 변수에 대한 러너 측 사전 치환 방지
+          # shellcheck disable=SC2029
+          ssh -F "$RUNNER_TEMP/dosirock_ssh_config" dosirock-ec2 \
+            "bash -s -- '$DEPLOY_DIR' '$DEPLOY_IMAGE_TAG'" <<'DEPLOY'
+          set -euo pipefail
+          stage='배포 디렉터리 확인'
+          env_file=''
+          status=0
+
+          # 실패한 작업과 종료 코드 표시, 임시 파일 정리와 기존 종료 코드 유지
+          trap '
+            status=$?
+            if [[ -n "$env_file" ]]; then rm -f -- "$env_file"; fi
+            if (( status != 0 )); then
+              printf "실패: %s (종료 코드: %s)\n" "$stage" "$status" >&2
+            fi
+          ' EXIT
+
+          cd "$1"
+          export APP_IMAGE_TAG="$2"
+
+          stage='서버 환경변수 파일 확인'
+          echo "진행: $stage"
+          if [[ ! -f .env || -L .env ]]; then
+            echo '배포 디렉터리에 서버 .env 일반 파일 준비가 필요합니다.' >&2
+            exit 1
+          fi
+          chmod 600 .env
+
+          # 필수 설정 검사와 이미지 다운로드 성공 후 배포 태그 저장
+          stage='Compose 설정 검사'
+          echo "진행: $stage"
+          docker compose config --quiet
+          stage='배포 이미지 다운로드'
+          echo "진행: $stage"
+          docker compose pull app
+
+          # 다른 비밀값을 출력하거나 바꾸지 않고 태그 행만 교체 또는 추가
+          stage='배포 이미지 태그 저장'
+          echo "진행: $stage"
+          env_file=$(mktemp .env.XXXXXX)
+          awk -v tag="$APP_IMAGE_TAG" '
+            /^[[:space:]]*APP_IMAGE_TAG[[:space:]]*=/ {
+              print "APP_IMAGE_TAG=" tag
+              updated = 1
+              next
+            }
+            { print }
+            END { if (!updated) print "APP_IMAGE_TAG=" tag }
+          ' .env > "$env_file"
+          chmod 600 "$env_file"
+          mv -f "$env_file" .env
+
+          # 최초 기동 포함 전체 서비스 실행, 기존 DB 데이터와 인증서 유지
+          stage='서비스 실행'
+          echo "진행: $stage"
+          docker compose up -d --wait --wait-timeout 120
+
+          # 새 Caddy의 관리 기능 준비 대기와 기존 Caddy의 설정 변경 반영
+          stage='Caddy 설정 반영'
+          echo "진행: $stage"
+          for attempt in 1 2 3 4 5; do
+            echo "Caddy 설정 반영: $attempt/5"
+            if docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile; then
+              echo '서버 서비스 실행 완료'
+              exit 0
+            fi
+            sleep 2
+          done
+          exit 1
+          DEPLOY
+
+      # 인증서 검증을 유지한 외부 HTTPS 응답 확인, 재시도 종료 후 실패 처리
+      - name: HTTPS 헬스체크
+        run: |
+          set -euo pipefail
+          status=$(curl --fail --silent --show-error \
+            --connect-timeout 5 --max-time 10 \
+            --retry 12 --retry-delay 5 --retry-max-time 120 --retry-all-errors \
+            --output "$RUNNER_TEMP/dosirock_health_response" \
+            --write-out '%{http_code}' "$HEALTH_URL")
+          if [[ "$status" != '200' ]]; then
+            echo "HTTPS 헬스체크에 실패했습니다. HTTP $status" >&2
+            exit 1
+          fi
+
+      # 정상 배포 후 서버의 미사용 이미지 정리, 실패는 배포 결과와 구분
+      - name: 서버 미사용 이미지 정리
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          if ssh -F "$RUNNER_TEMP/dosirock_ssh_config" dosirock-ec2 'docker image prune -af'; then
+            echo '서버 미사용 이미지 정리 완료'
+          else
+            status=$?
+            echo '::warning::배포는 성공했으나 이미지 정리에 실패했습니다. 서버 디스크 확인이 필요합니다.'
+            exit "$status"
+          fi
+
+      # 규칙 생성 시도 후에는 실패와 취소에도 회수 시도, ID 누락 시 실행 설명으로 조회
+      - name: 배포 러너의 SSH 임시 허용 회수
+        if: always() && steps.aws_credentials.outcome == 'success' && steps.allow_ssh.outcome != 'skipped'
+        timeout-minutes: 2
+        env:
+          RULE_ID: ${{ steps.allow_ssh.outputs.rule_id }}
+        run: bash "$RUNNER_TEMP/dosirock_ssh_rules.sh" current
+
+      # 배포 실패 여부와 관계없이 러너의 임시 접속 파일 정리
+      - name: 임시 SSH 파일 정리
+        if: always()
+        run: |
+          rm -f -- "$RUNNER_TEMP/dosirock_ec2_key" \
+            "$RUNNER_TEMP/dosirock_known_hosts" \
+            "$RUNNER_TEMP/dosirock_ssh_config" \
+            "$RUNNER_TEMP/dosirock_ssh_rules.sh" \
+            "$RUNNER_TEMP/dosirock_health_response"
