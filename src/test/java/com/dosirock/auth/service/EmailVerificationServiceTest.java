@@ -116,7 +116,7 @@ class EmailVerificationServiceTest {
             return null;
         }).when(mailSender).send(any(MimeMessage.class));
 
-        service.sendVerificationCode(" " + email.toUpperCase(Locale.ROOT) + " ");
+        service.sendVerificationCode(" " + email.toUpperCase(Locale.ROOT) + " ", VerificationPurpose.SIGNUP);
 
         MimeMessage message = 발송_메일(1);
         String code = 인증_코드(message);
@@ -141,12 +141,12 @@ class EmailVerificationServiceTest {
     @Test
     @DisplayName("회원가입 토큰 발급과 인증 코드 재사용 거부")
     void 가입_토큰_발급과_인증_코드_재사용_거부() throws Exception {
-        service.sendVerificationCode(email);
+        service.sendVerificationCode(email, VerificationPurpose.SIGNUP);
         String code = 인증_코드(발송_메일(1));
         Instant verifiedAt = SENT_AT.plusSeconds(299);
         when(clock.instant()).thenReturn(verifiedAt);
 
-        String signupToken = service.confirmCode(email, code);
+        String signupToken = service.confirmCode(email, VerificationPurpose.SIGNUP, code);
 
         EmailVerification verification = 최신_이력();
         assertThat(verification.getVerifiedAt()).isEqualTo(verifiedAt);
@@ -158,7 +158,8 @@ class EmailVerificationServiceTest {
         String expectedHash = HexFormat.of().formatHex(mac.doFinal(signupToken.getBytes(StandardCharsets.UTF_8)));
         assertThat(verification.getSignupTokenHash()).isEqualTo(expectedHash).isNotEqualTo(signupToken);
         assertThat(service.isVerified(email)).isTrue();
-        오류_확인(ErrorCode.AUTH_VERIFICATION_ALREADY_USED, () -> service.confirmCode(email, code));
+        오류_확인(ErrorCode.AUTH_VERIFICATION_ALREADY_USED,
+                () -> service.confirmCode(email, VerificationPurpose.SIGNUP, code));
         assertThat(최신_이력().getSignupTokenHash()).isEqualTo(expectedHash);
     }
 
@@ -166,11 +167,11 @@ class EmailVerificationServiceTest {
     @Test
     @DisplayName("발송 후 정확히 5분에 인증 코드 만료")
     void 발송_후_정확히_5분에_인증_코드_만료() throws Exception {
-        service.sendVerificationCode(email);
+        service.sendVerificationCode(email, VerificationPurpose.SIGNUP);
         String code = 인증_코드(발송_메일(1));
         when(clock.instant()).thenReturn(SENT_AT.plusSeconds(300));
 
-        오류_확인(ErrorCode.AUTH_VERIFICATION_EXPIRED, () -> service.confirmCode(email, code));
+        오류_확인(ErrorCode.AUTH_VERIFICATION_EXPIRED, () -> service.confirmCode(email, VerificationPurpose.SIGNUP, code));
         assertThat(service.isVerified(email)).isFalse();
     }
 
@@ -178,18 +179,20 @@ class EmailVerificationServiceTest {
     @Test
     @DisplayName("60초 재발송 경계와 이전 인증 코드 무효화")
     void 재발송_경계와_이전_코드_무효화() throws Exception {
-        service.sendVerificationCode(email);
+        service.sendVerificationCode(email, VerificationPurpose.SIGNUP);
         String previousCode = 인증_코드(발송_메일(1));
         when(clock.instant()).thenReturn(SENT_AT.plusSeconds(59));
-        오류_확인(ErrorCode.AUTH_VERIFICATION_RESEND_TOO_SOON, () -> service.sendVerificationCode(email));
+        오류_확인(ErrorCode.AUTH_VERIFICATION_RESEND_TOO_SOON,
+                () -> service.sendVerificationCode(email, VerificationPurpose.SIGNUP));
 
         when(clock.instant()).thenReturn(SENT_AT.plusSeconds(60));
-        service.sendVerificationCode(email);
+        service.sendVerificationCode(email, VerificationPurpose.SIGNUP);
         String latestCode = 인증_코드(발송_메일(2));
         assertThat(latestCode).isNotEqualTo(previousCode);
         assertThat(이력_수()).isEqualTo(2);
-        오류_확인(ErrorCode.AUTH_VERIFICATION_CODE_MISMATCH, () -> service.confirmCode(email, previousCode));
-        service.confirmCode(email, latestCode);
+        오류_확인(ErrorCode.AUTH_VERIFICATION_CODE_MISMATCH,
+                () -> service.confirmCode(email, VerificationPurpose.SIGNUP, previousCode));
+        service.confirmCode(email, VerificationPurpose.SIGNUP, latestCode);
         assertThat(service.isVerified(email)).isTrue();
     }
 
@@ -203,15 +206,16 @@ class EmailVerificationServiceTest {
         EmailVerificationService target = AopTestUtils.getUltimateTargetObject(service);
         doReturn(firstCode, secondCode, firstCode, latestCode).when(target).generateCode();
 
-        service.sendVerificationCode(email);
+        service.sendVerificationCode(email, VerificationPurpose.SIGNUP);
         when(clock.instant()).thenReturn(SENT_AT.plusSeconds(60));
-        service.sendVerificationCode(email);
+        service.sendVerificationCode(email, VerificationPurpose.SIGNUP);
         when(clock.instant()).thenReturn(SENT_AT.plusSeconds(120));
-        service.sendVerificationCode(email);
+        service.sendVerificationCode(email, VerificationPurpose.SIGNUP);
 
         assertThat(인증_코드(발송_메일(3))).isEqualTo(latestCode);
-        오류_확인(ErrorCode.AUTH_VERIFICATION_CODE_MISMATCH, () -> service.confirmCode(email, firstCode));
-        service.confirmCode(email, latestCode);
+        오류_확인(ErrorCode.AUTH_VERIFICATION_CODE_MISMATCH,
+                () -> service.confirmCode(email, VerificationPurpose.SIGNUP, firstCode));
+        service.confirmCode(email, VerificationPurpose.SIGNUP, latestCode);
         assertThat(service.isVerified(email)).isTrue();
     }
 
@@ -219,16 +223,18 @@ class EmailVerificationServiceTest {
     @Test
     @DisplayName("다섯 번째 코드 불일치 직후 차단")
     void 다섯_번째_코드_불일치_직후_차단() throws Exception {
-        service.sendVerificationCode(email);
+        service.sendVerificationCode(email, VerificationPurpose.SIGNUP);
         String correctCode = 인증_코드(발송_메일(1));
         String wrongCode = "000000".equals(correctCode) ? "000001" : "000000";
 
         for (int attempts = 1; attempts <= 5; attempts++) {
-            오류_확인(ErrorCode.AUTH_VERIFICATION_CODE_MISMATCH, () -> service.confirmCode(email, wrongCode));
+            오류_확인(ErrorCode.AUTH_VERIFICATION_CODE_MISMATCH,
+                    () -> service.confirmCode(email, VerificationPurpose.SIGNUP, wrongCode));
             assertThat(최신_이력().getAttemptCount()).isEqualTo(attempts);
         }
 
-        오류_확인(ErrorCode.AUTH_VERIFICATION_ATTEMPT_LIMIT_REACHED, () -> service.confirmCode(email, correctCode));
+        오류_확인(ErrorCode.AUTH_VERIFICATION_ATTEMPT_LIMIT_REACHED,
+                () -> service.confirmCode(email, VerificationPurpose.SIGNUP, correctCode));
         assertThat(service.isVerified(email)).isFalse();
         assertThat(최신_이력().getSignupTokenHash()).isNull();
     }
@@ -237,7 +243,8 @@ class EmailVerificationServiceTest {
     @Test
     @DisplayName("발송 내역이 없는 인증 요청 거부")
     void 발송_내역이_없는_인증_요청_거부() {
-        오류_확인(ErrorCode.AUTH_VERIFICATION_NOT_FOUND, () -> service.confirmCode(email, "123456"));
+        오류_확인(ErrorCode.AUTH_VERIFICATION_NOT_FOUND,
+                () -> service.confirmCode(email, VerificationPurpose.SIGNUP, "123456"));
         assertThat(service.isVerified(email)).isFalse();
     }
 
@@ -252,7 +259,8 @@ class EmailVerificationServiceTest {
                 SENT_AT)
         );
 
-        오류_확인(ErrorCode.AUTH_EMAIL_ALREADY_REGISTERED, () -> service.sendVerificationCode(email));
+        오류_확인(ErrorCode.AUTH_EMAIL_ALREADY_REGISTERED,
+                () -> service.sendVerificationCode(email, VerificationPurpose.SIGNUP));
 
         assertThat(이력_수()).isZero();
         verifyNoInteractions(mailSender);
@@ -265,15 +273,17 @@ class EmailVerificationServiceTest {
         doThrow(new MailSendException("test mail failure"))
                 .doNothing().when(mailSender).send(any(MimeMessage.class));
 
-        assertThrows(IllegalStateException.class, () -> service.sendVerificationCode(email));
+        assertThrows(IllegalStateException.class,
+                () -> service.sendVerificationCode(email, VerificationPurpose.SIGNUP));
         assertThat(이력_수()).isZero();
 
-        service.sendVerificationCode(email);
+        service.sendVerificationCode(email, VerificationPurpose.SIGNUP);
         Long previousId = 최신_이력().getId();
         when(clock.instant()).thenReturn(SENT_AT.plusSeconds(60));
         doThrow(new MailSendException("test mail failure")).when(mailSender).send(any(MimeMessage.class));
 
-        assertThrows(IllegalStateException.class, () -> service.sendVerificationCode(email));
+        assertThrows(IllegalStateException.class,
+                () -> service.sendVerificationCode(email, VerificationPurpose.SIGNUP));
         assertThat(이력_수()).isEqualTo(1);
         assertThat(최신_이력().getId()).isEqualTo(previousId);
     }
@@ -297,14 +307,215 @@ class EmailVerificationServiceTest {
         }
     }
 
-    // 두 작업이 모두 준비된 후 발송을 시작하고 실패 시 오류 코드 반환
+    // 가입된 이메일의 재설정 코드 발송과 정규화된 이메일 및 해시 저장 확인
+    @Test
+    @DisplayName("비밀번호 재설정 인증 메일 발송과 해시 저장")
+    void 비밀번호_재설정_인증_메일_발송과_해시_저장() throws Exception {
+        가입_사용자_저장();
+
+        service.sendVerificationCode(" " + email.toUpperCase(Locale.ROOT) + " ", VerificationPurpose.PASSWORD_RESET);
+
+        String code = 인증_코드(발송_메일(1));
+        EmailVerification verification = 최신_이력(VerificationPurpose.PASSWORD_RESET);
+        assertThat(verification.getEmail()).isEqualTo(email);
+        assertThat(verification.getCodeHash()).matches("[0-9a-f]{64}").isNotEqualTo(code);
+        assertThat(verification.getCreatedAt()).isEqualTo(SENT_AT);
+        assertThat(verification.getExpiresAt()).isEqualTo(SENT_AT.plusSeconds(300));
+        assertThat(verification.getVerifiedAt()).isNull();
+        assertThat(verification.getSignupTokenHash()).isNull();
+    }
+
+    // 미가입 이메일의 재설정 요청에 대한 메일 발송과 인증 이력 저장 생략 확인
+    @Test
+    @DisplayName("미가입 이메일의 재설정 발송과 저장 생략")
+    void 미가입_이메일의_재설정_발송과_저장_생략() {
+        service.sendVerificationCode(email, VerificationPurpose.PASSWORD_RESET);
+
+        verifyNoInteractions(mailSender);
+        assertThat(이력_수()).isZero();
+        오류_확인(ErrorCode.AUTH_VERIFICATION_NOT_FOUND,
+                () -> service.confirmCode(email, VerificationPurpose.PASSWORD_RESET, "123456"));
+    }
+
+    // 재발송 제한 중 정상 종료와 기존 이력 유지, 정확히 60초부터 새 이력 생성 확인
+    @Test
+    @DisplayName("재설정 재발송 제한 중 발송과 저장 생략")
+    void 재설정_재발송_제한_중_발송과_저장_생략() {
+        가입_사용자_저장();
+        service.sendVerificationCode(email, VerificationPurpose.PASSWORD_RESET);
+        Long firstId = 최신_이력(VerificationPurpose.PASSWORD_RESET).getId();
+        when(clock.instant()).thenReturn(SENT_AT.plusSeconds(59));
+
+        service.sendVerificationCode(email, VerificationPurpose.PASSWORD_RESET);
+
+        verify(mailSender).send(any(MimeMessage.class));
+        assertThat(이력_수()).isEqualTo(1);
+        assertThat(최신_이력(VerificationPurpose.PASSWORD_RESET).getId()).isEqualTo(firstId);
+
+        when(clock.instant()).thenReturn(SENT_AT.plusSeconds(60));
+        service.sendVerificationCode(email, VerificationPurpose.PASSWORD_RESET);
+        verify(mailSender, times(2)).send(any(MimeMessage.class));
+        assertThat(이력_수()).isEqualTo(2);
+    }
+
+    // 재설정 확인 시 토큰 미발급과 확인 시각 기록, 최초 코드 만료 시각 유지 확인
+    @Test
+    @DisplayName("재설정 코드 확인의 토큰 미발급과 만료 시각 유지")
+    void 재설정_코드_확인의_토큰_미발급과_만료_시각_유지() throws Exception {
+        가입_사용자_저장();
+        service.sendVerificationCode(email, VerificationPurpose.PASSWORD_RESET);
+        String code = 인증_코드(발송_메일(1));
+        Instant verifiedAt = SENT_AT.plusSeconds(299);
+        when(clock.instant()).thenReturn(verifiedAt);
+
+        assertThat(service.confirmCode(email, VerificationPurpose.PASSWORD_RESET, code)).isNull();
+
+        EmailVerification verification = 최신_이력(VerificationPurpose.PASSWORD_RESET);
+        assertThat(verification.getVerifiedAt()).isEqualTo(verifiedAt);
+        assertThat(verification.getSignupTokenHash()).isNull();
+        assertThat(verification.getExpiresAt()).isEqualTo(SENT_AT.plusSeconds(300));
+        assertThat(service.isVerified(email)).isFalse();
+        오류_확인(ErrorCode.AUTH_VERIFICATION_ALREADY_USED,
+                () -> service.confirmCode(email, VerificationPurpose.PASSWORD_RESET, code));
+    }
+
+    // 최초 발송 후 정확히 5분이 되는 재설정 코드의 확인 거부 검증
+    @Test
+    @DisplayName("재설정 코드의 최초 발송 후 5분 만료")
+    void 재설정_코드의_최초_발송_후_5분_만료() throws Exception {
+        가입_사용자_저장();
+        service.sendVerificationCode(email, VerificationPurpose.PASSWORD_RESET);
+        String code = 인증_코드(발송_메일(1));
+        when(clock.instant()).thenReturn(SENT_AT.plusSeconds(300));
+
+        오류_확인(ErrorCode.AUTH_VERIFICATION_EXPIRED,
+                () -> service.confirmCode(email, VerificationPurpose.PASSWORD_RESET, code));
+
+        assertThat(최신_이력(VerificationPurpose.PASSWORD_RESET).getVerifiedAt()).isNull();
+    }
+
+    // 재설정 코드의 다섯 번째 불일치 저장과 이후 올바른 코드의 거부 검증
+    @Test
+    @DisplayName("재설정 코드의 다섯 번째 불일치 직후 차단")
+    void 재설정_코드의_다섯_번째_불일치_직후_차단() throws Exception {
+        가입_사용자_저장();
+        service.sendVerificationCode(email, VerificationPurpose.PASSWORD_RESET);
+        String code = 인증_코드(발송_메일(1));
+        String wrongCode = "000000".equals(code) ? "000001" : "000000";
+
+        for (int attempts = 1; attempts <= 5; attempts++) {
+            오류_확인(ErrorCode.AUTH_VERIFICATION_CODE_MISMATCH,
+                    () -> service.confirmCode(email, VerificationPurpose.PASSWORD_RESET, wrongCode));
+            assertThat(최신_이력(VerificationPurpose.PASSWORD_RESET).getAttemptCount()).isEqualTo(attempts);
+        }
+
+        오류_확인(ErrorCode.AUTH_VERIFICATION_ATTEMPT_LIMIT_REACHED,
+                () -> service.confirmCode(email, VerificationPurpose.PASSWORD_RESET, code));
+        assertThat(최신_이력(VerificationPurpose.PASSWORD_RESET).getVerifiedAt()).isNull();
+    }
+
+    // 재설정 코드 재발송 시 기존 코드 무효화와 가장 최근 코드의 확인 성공 검증
+    @Test
+    @DisplayName("재설정 재발송의 이전 코드 무효화")
+    void 재설정_재발송의_이전_코드_무효화() throws Exception {
+        가입_사용자_저장();
+        EmailVerificationService target = AopTestUtils.getUltimateTargetObject(service);
+        doReturn("100001", "100001", "100002").when(target).generateCode();
+        service.sendVerificationCode(email, VerificationPurpose.PASSWORD_RESET);
+        String previousCode = 인증_코드(발송_메일(1));
+        when(clock.instant()).thenReturn(SENT_AT.plusSeconds(60));
+        service.sendVerificationCode(email, VerificationPurpose.PASSWORD_RESET);
+        String latestCode = 인증_코드(발송_메일(2));
+
+        assertThat(latestCode).isEqualTo("100002");
+        오류_확인(ErrorCode.AUTH_VERIFICATION_CODE_MISMATCH,
+                () -> service.confirmCode(email, VerificationPurpose.PASSWORD_RESET, previousCode));
+        assertThat(service.confirmCode(email, VerificationPurpose.PASSWORD_RESET, latestCode)).isNull();
+    }
+
+    // 동일 이메일의 회원가입과 재설정 코드, 재발송 제한과 확인 이력의 독립 처리 확인
+    @Test
+    @DisplayName("회원가입과 재설정 인증 목적의 분리")
+    void 회원가입과_재설정_인증_목적의_분리() throws Exception {
+        EmailVerificationService target = AopTestUtils.getUltimateTargetObject(service);
+        doReturn("100001", "100002").when(target).generateCode();
+        service.sendVerificationCode(email, VerificationPurpose.SIGNUP);
+        String signupCode = 인증_코드(발송_메일(1));
+        가입_사용자_저장();
+        service.sendVerificationCode(email, VerificationPurpose.PASSWORD_RESET);
+        String resetCode = 인증_코드(발송_메일(2));
+
+        오류_확인(ErrorCode.AUTH_VERIFICATION_CODE_MISMATCH,
+                () -> service.confirmCode(email, VerificationPurpose.PASSWORD_RESET, signupCode));
+        assertThat(최신_이력().getAttemptCount()).isZero();
+        assertThat(최신_이력(VerificationPurpose.PASSWORD_RESET).getAttemptCount()).isEqualTo(1);
+        assertThat(service.confirmCode(email, VerificationPurpose.SIGNUP, signupCode)).hasSize(43);
+        assertThat(최신_이력(VerificationPurpose.PASSWORD_RESET).getVerifiedAt()).isNull();
+        assertThat(service.confirmCode(email, VerificationPurpose.PASSWORD_RESET, resetCode)).isNull();
+        assertThat(이력_수()).isEqualTo(2);
+    }
+
+    // 재설정 메일 발송 실패 시 이력 미생성과 재발송 실패 시 기존 이력 유지 검증
+    @Test
+    @DisplayName("재설정 메일 발송 실패의 기존 이력 유지")
+    void 재설정_메일_발송_실패의_기존_이력_유지() {
+        가입_사용자_저장();
+        doThrow(new MailSendException("test mail failure"))
+                .doNothing().when(mailSender).send(any(MimeMessage.class));
+        assertThrows(IllegalStateException.class,
+                () -> service.sendVerificationCode(email, VerificationPurpose.PASSWORD_RESET));
+        assertThat(이력_수()).isZero();
+
+        service.sendVerificationCode(email, VerificationPurpose.PASSWORD_RESET);
+        Long previousId = 최신_이력(VerificationPurpose.PASSWORD_RESET).getId();
+        when(clock.instant()).thenReturn(SENT_AT.plusSeconds(60));
+        doThrow(new MailSendException("test mail failure")).when(mailSender).send(any(MimeMessage.class));
+
+        assertThrows(IllegalStateException.class,
+                () -> service.sendVerificationCode(email, VerificationPurpose.PASSWORD_RESET));
+        assertThat(이력_수()).isEqualTo(1);
+        assertThat(최신_이력(VerificationPurpose.PASSWORD_RESET).getId()).isEqualTo(previousId);
+    }
+
+    // 인증 이력이 없는 가입 계정의 동시 재설정 발송 요청에 대한 중복 발송 방지 확인
+    @Test
+    @DisplayName("재설정 동시 최초 발송의 중복 방지")
+    void 재설정_동시_최초_발송의_중복_방지() throws Exception {
+        가입_사용자_저장();
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        CountDownLatch ready = new CountDownLatch(2);
+        try {
+            Future<ErrorCode> first = executor.submit(() -> 동시_발송_요청(ready, VerificationPurpose.PASSWORD_RESET));
+            Future<ErrorCode> second = executor.submit(() -> 동시_발송_요청(ready, VerificationPurpose.PASSWORD_RESET));
+
+            assertThat(new ErrorCode[]{first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS)})
+                    .containsOnlyNulls();
+            assertThat(이력_수()).isEqualTo(1);
+            verify(mailSender).send(any(MimeMessage.class));
+        } finally {
+            executor.shutdownNow();
+            executor.awaitTermination(5, TimeUnit.SECONDS);
+        }
+    }
+
+    // 재설정 코드를 발송할 기존 사용자 저장
+    private void 가입_사용자_저장() {
+        userRepository.saveAndFlush(new User(email, "test-password-hash", "테스트사용자", SENT_AT));
+    }
+
+    // 기존 회원가입 동시 발송 테스트의 요청 목적 지정
     private ErrorCode 동시_발송_요청(CountDownLatch ready) throws InterruptedException {
+        return 동시_발송_요청(ready, VerificationPurpose.SIGNUP);
+    }
+
+    // 두 작업이 모두 준비된 후 목적별 발송을 시작하고 실패 시 오류 코드 반환
+    private ErrorCode 동시_발송_요청(CountDownLatch ready, VerificationPurpose purpose) throws InterruptedException {
         ready.countDown();
         if (!ready.await(5, TimeUnit.SECONDS)) {
             throw new IllegalStateException("동시 발송 테스트 준비 시간 초과");
         }
         try {
-            service.sendVerificationCode(email);
+            service.sendVerificationCode(email, purpose);
             return null;
         } catch (BusinessException e) {
             return e.getErrorCode();
@@ -343,7 +554,12 @@ class EmailVerificationServiceTest {
 
     // 테스트 이메일의 최신 회원가입 인증 이력 조회
     private EmailVerification 최신_이력() {
-        return repository.findTopByEmailAndPurposeOrderByCreatedAtDescIdDesc(email, VerificationPurpose.SIGNUP)
+        return 최신_이력(VerificationPurpose.SIGNUP);
+    }
+
+    // 테스트 이메일과 목적에 해당하는 최신 인증 이력 조회
+    private EmailVerification 최신_이력(VerificationPurpose purpose) {
+        return repository.findTopByEmailAndPurposeOrderByCreatedAtDescIdDesc(email, purpose)
                 .orElseThrow();
     }
 

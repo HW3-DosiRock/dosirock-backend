@@ -22,6 +22,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -32,6 +34,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
@@ -67,6 +70,8 @@ class EmailVerificationControllerTest {
     private UserRepository userRepository;
     @Autowired
     private JdbcTemplate jdbcTemplate;
+    @Autowired
+    private ObjectMapper objectMapper;
 
     // 실제 SMTP 통신을 대신하는 메일 발송기와 발송 시각 고정용 Clock
     @MockitoBean
@@ -116,12 +121,12 @@ class EmailVerificationControllerTest {
         assertThat(emailVerificationService.isVerified(email)).isTrue();
     }
 
-    // 이메일 형식과 회원가입 외 인증 목적의 필드별 검증 오류 확인
+    // 이메일 형식과 지원하지 않는 인증 목적의 필드별 검증 오류 확인
     @Test
     @DisplayName("잘못된 발송 요청의 필드별 검증 오류")
     void 잘못된_발송_요청의_필드별_검증_오류() throws Exception {
         JSON_요청(SEND_PATH, """
-                {"email":"invalid-email","purpose":"PASSWORD_RESET"}
+                {"email":"invalid-email","purpose":"UNSUPPORTED"}
                 """)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"))
@@ -191,14 +196,115 @@ class EmailVerificationControllerTest {
                         """, JsonCompareMode.STRICT));
     }
 
-    // Swagger 문서의 이메일 인증 POST 경로와 확인 성공 응답의 회원가입 토큰 예시 확인
+    // 재설정의 공개 발송과 확인 성공 시 회원가입 토큰 없이 data: null 반환 확인
     @Test
-    @DisplayName("Swagger 문서의 이메일 인증 경로와 회원가입 토큰 예시 확인")
-    void Swagger_문서의_이메일_인증_경로와_가입_토큰_예시_확인() throws Exception {
-        mockMvc.perform(get("/v3/api-docs"))
+    @DisplayName("재설정 발송과 확인의 공개 접근 및 성공 응답")
+    void 재설정_발송과_확인의_공개_접근_및_성공_응답() throws Exception {
+        userRepository.saveAndFlush(new User(email, "test-password-hash", "테스트사용자", SENT_AT));
+
+        mockMvc.perform(post(SEND_PATH)
+                        .header("Authorization", "Bearer invalid-access-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":" %s ","purpose":"PASSWORD_RESET"}
+                                """.formatted(email.toUpperCase(Locale.ROOT))))
+                .andExpect(status().isOk())
+                .andExpect(content().json(SUCCESS_RESPONSE, JsonCompareMode.STRICT));
+
+        mockMvc.perform(post(CONFIRM_PATH)
+                        .header("Authorization", "Bearer invalid-access-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"%s","purpose":"PASSWORD_RESET","code":"%s"}
+                                """.formatted(email, 발송된_코드())))
+                .andExpect(status().isOk())
+                .andExpect(content().json(SUCCESS_RESPONSE, JsonCompareMode.STRICT));
+    }
+
+    // 미가입 이메일 요청의 동일한 200 응답과 메일 및 인증 이력 미생성 확인
+    @Test
+    @DisplayName("미가입 이메일 재설정 요청의 성공 응답과 발송 생략")
+    void 미가입_이메일_재설정_요청의_성공_응답과_발송_생략() throws Exception {
+        JSON_요청(SEND_PATH, """
+                {"email":"%s","purpose":"PASSWORD_RESET"}
+                """.formatted(email))
+                .andExpect(status().isOk())
+                .andExpect(content().json(SUCCESS_RESPONSE, JsonCompareMode.STRICT));
+
+        verifyNoInteractions(mailSender);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM email_verifications WHERE email = ?", Integer.class, email
+        )).isZero();
+    }
+
+    // 재설정 재발송 제한 중에도 최초 발송과 동일한 응답 반환 및 추가 저장 생략 확인
+    @Test
+    @DisplayName("재설정 재발송 제한 중 동일한 성공 응답")
+    void 재설정_재발송_제한_중_동일한_성공_응답() throws Exception {
+        userRepository.saveAndFlush(new User(email, "test-password-hash", "테스트사용자", SENT_AT));
+        String request = """
+                {"email":"%s","purpose":"PASSWORD_RESET"}
+                """.formatted(email);
+        JSON_요청(SEND_PATH, request)
+                .andExpect(status().isOk())
+                .andExpect(content().json(SUCCESS_RESPONSE, JsonCompareMode.STRICT));
+
+        JSON_요청(SEND_PATH, request)
+                .andExpect(status().isOk())
+                .andExpect(content().json(SUCCESS_RESPONSE, JsonCompareMode.STRICT));
+
+        verify(mailSender).send(any(MimeMessage.class));
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM email_verifications WHERE email = ?", Integer.class, email
+        )).isEqualTo(1);
+    }
+
+    // 코드 확인 요청의 지원하지 않는 목적에 대한 400과 필드별 안내 확인
+    @Test
+    @DisplayName("코드 확인 요청의 지원하지 않는 인증 목적 거부")
+    void 코드_확인_요청의_지원하지_않는_인증_목적_거부() throws Exception {
+        JSON_요청(CONFIRM_PATH, """
+                {"email":"%s","purpose":"UNSUPPORTED","code":"012345"}
+                """.formatted(email))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.error.details.purpose")
+                        .value("인증 목적은 SIGNUP 또는 PASSWORD_RESET이어야 합니다."));
+
+        verifyNoInteractions(mailSender);
+    }
+
+    // Swagger의 목적별 성공 예시, 요청 허용값과 data의 null 허용 스키마 확인
+    @Test
+    @DisplayName("Swagger 문서의 이메일 인증 경로와 목적별 성공 응답 확인")
+    void Swagger_문서의_이메일_인증_경로와_목적별_성공_응답_확인() throws Exception {
+        String response = mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(jsonPath("$.paths['" + SEND_PATH + "'].post").exists())
                 .andExpect(jsonPath("$.paths['" + CONFIRM_PATH
-                        + "'].post.responses['200'].content['application/json'].example.data.signupToken").isString());
+                        + "'].post.responses['200'].content['application/json'].examples.SIGNUP.value.data.signupToken")
+                        .isString())
+                .andExpect(jsonPath("$.paths['" + CONFIRM_PATH
+                        + "'].post.responses['200'].content['application/json'].examples.PASSWORD_RESET.value.data")
+                        .value(nullValue()))
+                .andExpect(jsonPath("$.components.schemas.EmailVerificationSendRequest.properties.purpose.enum")
+                        .value(contains("SIGNUP", "PASSWORD_RESET")))
+                .andExpect(jsonPath("$.components.schemas.EmailVerificationConfirmRequest.properties.purpose.enum")
+                        .value(contains("SIGNUP", "PASSWORD_RESET")))
+                .andReturn().getResponse().getContentAsString();
+
+        JsonNode document = objectMapper.readTree(response);
+        JsonNode schema = document.at(
+                "/paths/~1api~1auth~1email-verifications~1confirm/post/responses/200/content/application~1json/schema"
+        );
+        if (schema.has("$ref")) {
+            schema = document.at(schema.path("$ref").asString().substring(1));
+        }
+        JsonNode dataSchema = schema.path("properties").path("data");
+        if (dataSchema.has("$ref")) {
+            dataSchema = document.at(dataSchema.path("$ref").asString().substring(1));
+        }
+        assertThat(dataSchema.path("type").toString()).contains("\"object\"", "\"null\"");
+        assertThat(dataSchema.at("/properties/signupToken/type").asString()).isEqualTo("string");
     }
 
     // 현재 테스트 이메일로 코드 발송 요청

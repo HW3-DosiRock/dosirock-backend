@@ -13,6 +13,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 import java.time.Instant;
+import java.util.Objects;
 
 // 이메일 인증 코드 발송 및 확인 이력을 나타내는 엔티티
 // 재발송 시 기존 행을 보존하고 최신 요청을 별도 행으로 추가하는 구조
@@ -77,8 +78,13 @@ public class EmailVerification {
 
     // 인증 성공 시 코드 확인 완료 시각과 회원가입 토큰 해시 기록
     public void markVerified(Instant verifiedAt, String signupTokenHash) {
+        this.signupTokenHash = Objects.requireNonNull(signupTokenHash, "회원가입 토큰 해시는 필수입니다.");
+        markVerified(verifiedAt);
+    }
+
+    // 회원가입 토큰 없이 코드 확인 완료 시각만 기록, 코드 만료 시각 유지
+    public void markVerified(Instant verifiedAt) {
         this.verifiedAt = verifiedAt;
-        this.signupTokenHash = signupTokenHash;
     }
 
     // 인증 코드 불일치 시 실패 횟수 증가
