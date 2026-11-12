@@ -38,7 +38,7 @@ spring:
     open-in-view: false
     hibernate:
       # Entity와 실제 DB 테이블이 일치하는지만 검사
-      # 테이블 생성·수정은 Hibernate가 아니라 Flyway SQL로만 관리
+      # 테이블 생성 및 수정은 Hibernate가 아니라 Flyway SQL로만 관리
       ddl-auto: validate
     properties:
       hibernate:
