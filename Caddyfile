@@ -1,0 +1,5 @@
+# dosirock.duckdns.org 요청의 HTTPS 처리와 app 컨테이너 전달
+# 공인 인증서 자동 발급과 갱신, HTTP에서 HTTPS로 전환
+dosirock.duckdns.org {
+	reverse_proxy app:8080
+}
