@@ -79,7 +79,7 @@ class EmailVerificationCleanupServiceTest {
     @DisplayName("회원가입 토큰이 없는 기존 인증 완료 이력의 만료 후 삭제")
     void 회원가입_토큰이_없는_기존_인증_완료_이력의_만료_후_삭제() {
         EmailVerification verification = 인증_이력_저장(VerificationPurpose.SIGNUP, NOW.minusSeconds(1));
-        verification.markVerified(NOW.minusSeconds(60), null);
+        verification.markVerified(NOW.minusSeconds(60));
         repository.flush();
 
         cleanupService.deleteExpiredVerifications();
@@ -93,7 +93,7 @@ class EmailVerificationCleanupServiceTest {
     void 비밀번호_재설정_이력의_최초_코드_만료_기준_삭제() {
         EmailVerification unverified = 인증_이력_저장(VerificationPurpose.PASSWORD_RESET, NOW.minusSeconds(1));
         EmailVerification verified = 인증_이력_저장(VerificationPurpose.PASSWORD_RESET, NOW);
-        verified.markVerified(NOW.minusSeconds(60), null);
+        verified.markVerified(NOW.minusSeconds(60));
         EmailVerification valid = 인증_이력_저장(VerificationPurpose.PASSWORD_RESET, NOW.plusSeconds(1));
         repository.flush();
 

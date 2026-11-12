@@ -17,8 +17,8 @@ public record EmailVerificationSendRequest(
         String email,
 
         @NotNull(message = "인증 목적을 입력해 주세요.")
-        @Pattern(regexp = "SIGNUP", message = "회원가입 인증 목적(SIGNUP)만 사용할 수 있습니다.")
-        @Schema(description = "회원가입 인증 목적", allowableValues = "SIGNUP", example = "SIGNUP")
+        @Pattern(regexp = "SIGNUP|PASSWORD_RESET", message = "인증 목적은 SIGNUP 또는 PASSWORD_RESET이어야 합니다.")
+        @Schema(description = "이메일 인증 목적", allowableValues = {"SIGNUP", "PASSWORD_RESET"}, example = "SIGNUP")
         String purpose
 ) {
 

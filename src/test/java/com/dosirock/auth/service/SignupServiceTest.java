@@ -80,7 +80,7 @@ class SignupServiceTest {
         saveVerification(VerificationPurpose.SIGNUP, VERIFIED_AT.minusSeconds(250));
         saveVerification(VerificationPurpose.SIGNUP, VERIFIED_AT.minusSeconds(240));
         when(clock.instant()).thenReturn(VERIFIED_AT);
-        signupToken = emailVerificationService.confirmCode(email, CODE);
+        signupToken = emailVerificationService.confirmCode(email, VerificationPurpose.SIGNUP, CODE);
         when(clock.instant()).thenReturn(AGREED_AT);
     }
 

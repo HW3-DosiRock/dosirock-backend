@@ -207,7 +207,7 @@ class SignupControllerTest {
                 VERIFIED_AT.plusSeconds(300),
                 VERIFIED_AT
         ));
-        return emailVerificationService.confirmCode(email, code);
+        return emailVerificationService.confirmCode(email, VerificationPurpose.SIGNUP, code);
     }
 
     // 현재 이메일과 지정한 토큰을 포함한 정상 형식의 회원가입 요청 본문

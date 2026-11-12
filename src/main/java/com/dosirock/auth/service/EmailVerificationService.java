@@ -32,6 +32,7 @@ import java.util.Base64;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 
 // 이메일 인증 코드 발송과 확인, 회원가입 토큰 발급 및 인증 완료 상태 조회
@@ -102,34 +103,39 @@ public class EmailVerificationService {
         this.hmacKey = new SecretKeySpec(keyBytes, HMAC_ALGORITHM);
     }
 
-    // 회원가입용 인증 코드 발송 및 재발송 대기시간 확인
-    // 재발송 확인부터 새 이력 저장까지 같은 이메일 락 유지
+    // 인증 목적별 코드 발송과 재발송 대기시간 확인
+    // 회원가입은 이메일 락, 비밀번호 재설정은 사용자 행 락 사용
     @Transactional
-    public void sendVerificationCode(String rawEmail) {
+    public void sendVerificationCode(String rawEmail, VerificationPurpose purpose) {
         // 이메일 정규화(앞뒤 공백 제거 및 소문자 변환)
         String email = EmailNormalizer.normalize(rawEmail);
-        // 인증 이력이 없는 최초 발송에도 같은 이메일로 메일이 두 번 나가지 않도록 락 사용
-        emailVerificationRepository.lockSignupEmail(email);
-
-        // 이미 가입된 주소에 대한 회원가입용 인증 코드 발송 거부
-        if (userRepository.existsByEmail(email)) {
-            throw new BusinessException(ErrorCode.AUTH_EMAIL_ALREADY_REGISTERED);
+        if (purpose == VerificationPurpose.SIGNUP) {
+            // 가입 전에는 사용자 행이 없으므로 기존 이메일 락 사용
+            emailVerificationRepository.lockSignupEmail(email);
+            if (userRepository.existsByEmail(email)) {
+                throw new BusinessException(ErrorCode.AUTH_EMAIL_ALREADY_REGISTERED);
+            }
+        } else if (!lockPasswordResetUser(email)) {
+            // 미가입 이메일은 메일과 인증 이력 없이 정상 종료
+            return;
         }
 
         // 이전 발송이 있으면 최신 이력의 createdAt을 기준으로 재발송 대기시간 계산
-        EmailVerification latest = emailVerificationRepository
-                .findTopByEmailAndPurposeOrderByCreatedAtDescIdDesc(email, VerificationPurpose.SIGNUP)
-                .orElse(null);
+        EmailVerification latest = findLatestVerification(email, purpose).orElse(null);
         // 운영은 시스템 시각, 테스트는 지정한 시각을 사용해 60초 경계 검증
         Instant requestedAt = clock.instant();
         // 발송 이력이 없으면 최초 발송, 이전 발송에서 60초가 되는 순간부터 재발송 허용
         if (latest != null && requestedAt.isBefore(latest.getCreatedAt().plus(RESEND_COOLDOWN))) {
+            // 재설정은 재발송 제한 여부를 노출하지 않고 발송과 저장 생략
+            if (purpose == VerificationPurpose.PASSWORD_RESET) {
+                return;
+            }
             throw new BusinessException(ErrorCode.AUTH_VERIFICATION_RESEND_TOO_SOON);
         }
 
         // 만료 시각이 지나지 않은 이전 코드와 가장 최근에 발송한 코드의 재사용 방지
         Set<String> excludedHashes = new HashSet<>(emailVerificationRepository
-                .findUnexpiredCodeHashes(email, VerificationPurpose.SIGNUP, requestedAt));
+                .findUnexpiredCodeHashes(email, purpose, requestedAt));
         if (latest != null) {
             excludedHashes.add(latest.getCodeHash());
         }
@@ -145,30 +151,85 @@ public class EmailVerificationService {
         sendEmail(email, code);
         // SMTP 서버가 메일을 접수한 시각을 재발송 대기와 만료의 기준으로 사용
         Instant sentAt = clock.instant();
-        emailVerificationRepository.save(new EmailVerification(
-                email, VerificationPurpose.SIGNUP, codeHash, sentAt.plus(CODE_EXPIRATION), sentAt
-        ));
+        emailVerificationRepository.save(
+                new EmailVerification(
+                        email,
+                        purpose,
+                        codeHash,
+                        sentAt.plus(CODE_EXPIRATION),
+                        sentAt
+                )
+        );
     }
 
-    // 최신 인증 코드 확인과 회원가입 토큰 발급
+    // 최신 인증 코드 확인, SIGNUP은 회원가입 토큰 반환, PASSWORD_RESET은 null 반환
     // JPA 변경 감지: 실패 횟수, 확인 시각, 회원가입 토큰 해시 변경을 커밋 시 DB에 반영
     // noRollbackFor: 코드 불일치 오류를 반환해도 증가한 실패 횟수는 저장
     @Transactional(noRollbackFor = VerificationCodeMismatchException.class)
-    public String confirmCode(String rawEmail, String rawCode) {
+    public String confirmCode(String rawEmail, VerificationPurpose purpose, String rawCode) {
         // 이메일 정규화(앞뒤 공백 제거 및 소문자 변환)
         String email = EmailNormalizer.normalize(rawEmail);
-        // 발송과 확인이 동시에 처리되지 않도록 같은 이메일 락 사용
-        emailVerificationRepository.lockSignupEmail(email);
+        if (purpose == VerificationPurpose.SIGNUP) {
+            // 회원가입 발송과 가입 요청에 사용하는 동일한 이메일 락 획득
+            emailVerificationRepository.lockSignupEmail(email);
+        } else if (!lockPasswordResetUser(email)) {
+            // 미가입 이메일도 발송 내역이 없는 경우와 같은 오류 반환
+            throw new BusinessException(ErrorCode.AUTH_VERIFICATION_NOT_FOUND);
+        }
 
-        // 재발송으로 대체된 코드를 제외하기 위한 최신 회원가입 인증 이력 1건 조회
-        EmailVerification verification = emailVerificationRepository
-                .findTopByEmailAndPurposeOrderByCreatedAtDescIdDesc(email, VerificationPurpose.SIGNUP)
+        // 재발송으로 대체된 코드를 제외한 해당 목적의 최신 인증 이력 조회
+        EmailVerification verification = findLatestVerification(email, purpose)
                 .orElseThrow(() -> new BusinessException(ErrorCode.AUTH_VERIFICATION_NOT_FOUND));
 
         // verifiedAt이 기록된 코드는 이미 확인이 끝났으므로 재사용 거부
         if (verification.getVerifiedAt() != null) {
             throw new BusinessException(ErrorCode.AUTH_VERIFICATION_ALREADY_USED);
         }
+        Instant now = validateCode(verification, rawCode);
+
+        if (purpose == VerificationPurpose.PASSWORD_RESET) {
+            // 재설정은 확인 시각만 기록하고 최초 코드 만료 시각 유지
+            verification.markVerified(now);
+            return null;
+        }
+
+        // 회원가입 확인 성공 시에만 토큰 발급과 해시 저장
+        String signupToken = generateSignupToken();
+        String signupTokenHash = hash(signupToken);
+        verification.markVerified(now, signupTokenHash);
+        return signupToken;
+    }
+
+    // 재설정 발송과 확인을 같은 사용자 행 락으로 한 번에 하나씩 처리, 미가입 또는 삭제된 계정은 false
+    private boolean lockPasswordResetUser(String email) {
+        return userRepository.findByEmail(email)
+                .flatMap(user -> userRepository.findByIdForUpdate(user.getId()))
+                .isPresent();
+    }
+
+    // 재설정은 사용자 행 락 이후 최신 인증 이력에도 쓰기 락 적용
+    private Optional<EmailVerification> findLatestVerification(String email, VerificationPurpose purpose) {
+        if (purpose == VerificationPurpose.PASSWORD_RESET) {
+            return emailVerificationRepository.findFirstByEmailAndPurposeOrderByCreatedAtDescIdDesc(email, purpose);
+        }
+        return emailVerificationRepository.findTopByEmailAndPurposeOrderByCreatedAtDescIdDesc(email, purpose);
+    }
+
+    // 비밀번호 변경 전 최신 재설정 코드와 확인 완료 여부 재검증
+    // 호출 전 사용자 행 락 획득, 호출 Service의 트랜잭션에서 실패 횟수와 변경을 함께 관리
+    void validatePasswordResetAuthorization(String email, String rawCode) {
+        EmailVerification verification = findLatestVerification(email, VerificationPurpose.PASSWORD_RESET)
+                .orElseThrow(() -> new BusinessException(ErrorCode.AUTH_VERIFICATION_NOT_FOUND));
+
+        // 확인 후에도 최초 코드 만료 시각과 불일치 횟수 기준 유지
+        validateCode(verification, rawCode);
+        if (verification.getVerifiedAt() == null) {
+            throw new BusinessException(ErrorCode.AUTH_VERIFICATION_NOT_CONFIRMED);
+        }
+    }
+
+    // 코드 만료, 실패 횟수와 해시 검증 및 만료 판정 시각 반환
+    private Instant validateCode(EmailVerification verification, String rawCode) {
         Instant now = clock.instant();
 
         // 만료 시각 전까지만 유효하므로 expiresAt과 같은 순간부터 만료 처리
@@ -186,12 +247,7 @@ public class EmailVerificationService {
             verification.increaseAttemptCount();
             throw new VerificationCodeMismatchException();
         }
-
-        // 코드 확인 성공 시 회원가입 토큰 발급, 인증 이력에는 확인 시각과 토큰 해시만 기록
-        String signupToken = generateSignupToken();
-        String signupTokenHash = hash(signupToken);
-        verification.markVerified(now, signupTokenHash);
-        return signupToken;
+        return now;
     }
 
     // 회원가입 단계에서 사용할 최신 인증 요청의 확인 완료 여부 조회

@@ -2,7 +2,9 @@ package com.dosirock.auth.repository;
 
 import com.dosirock.auth.domain.EmailVerification;
 import com.dosirock.auth.domain.VerificationPurpose;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
@@ -22,6 +24,14 @@ public interface EmailVerificationRepository extends JpaRepository<EmailVerifica
     // 이메일과 인증 목적에 해당하는 최신 인증 이력 1건 조회
     // 동시각 기록에서도 같은 행이 선택되도록 id를 보조 정렬 기준으로 사용
     Optional<EmailVerification> findTopByEmailAndPurposeOrderByCreatedAtDescIdDesc(
+            String email,
+            VerificationPurpose purpose
+    );
+
+    // 재설정 발송과 확인에 사용할 최신 인증 이력 1건의 비관적 쓰기 락 조회
+    // 호출 전 사용자 행 락 획득, 사용자 행 다음 인증 이력 순서로 락 적용
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<EmailVerification> findFirstByEmailAndPurposeOrderByCreatedAtDescIdDesc(
             String email,
             VerificationPurpose purpose
     );
