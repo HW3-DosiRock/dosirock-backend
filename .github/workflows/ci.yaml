@@ -16,7 +16,7 @@ permissions:
   contents: read
 
 # PR과 dev는 새 Push 시 이전 실행 취소
-# main은 이후 추가할 배포 Job이 중간에 끊기지 않도록 취소 제외
+# main은 이미지 발행이 중간에 끊기지 않도록 취소 제외
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
@@ -74,3 +74,47 @@ jobs:
       # 컴파일과 전체 테스트를 함께 수행하는 CI 핵심 단계
       - name: Gradle 빌드 및 테스트
         run: ./gradlew build --no-daemon
+
+  # 빌드와 테스트 성공 후 main 커밋의 Docker Hub 이미지 발행
+  publish-docker-image:
+    name: Docker 이미지 발행
+    needs: build-and-test
+    runs-on: ubuntu-latest
+
+    # PR과 dev Push 제외, 빌드와 테스트에 성공한 main Push 전용 이미지 발행
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+
+    # 해시 태그와 latest 태그에 공통으로 사용하는 공개 이미지 이름
+    env:
+      IMAGE_NAME: chaei388/dosirock-backend
+
+    steps:
+      # Dockerfile과 애플리케이션 소스가 포함된 현재 커밋 확인
+      - name: 저장소 코드 확인
+        uses: actions/checkout@v6
+
+      # 이미지 빌드와 GitHub Actions 레이어 캐시를 위한 Buildx 환경 구성
+      - name: Docker Buildx 설정
+        uses: docker/setup-buildx-action@v4
+
+      # Docker Hub 계정 비밀번호 대신 Secrets에 등록된 Access Token 사용
+      - name: Docker Hub 로그인
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # 배포 버전 지정용 전체 커밋 해시와 최근 발행 이미지 표시용 latest 태그 적용
+      # platforms: EC2의 x86 아키텍처에 맞춘 linux/amd64 이미지 생성
+      - name: Docker 이미지 빌드와 업로드
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ env.IMAGE_NAME }}:${{ github.sha }}
+            ${{ env.IMAGE_NAME }}:latest
+          cache-from: type=gha,scope=dosirock-backend
+          cache-to: type=gha,mode=max,scope=dosirock-backend

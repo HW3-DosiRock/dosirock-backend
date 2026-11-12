@@ -1,8 +1,6 @@
 # CI / CD
 
-빌드, 테스트 검증과 개발 흐름 자동화를 위한 GitHub Actions 구성
-
-- Docker 이미지 발행과 EC2 배포는 이후 배포 이슈에서 `ci.yaml`에 추가
+빌드, 테스트 검증과 Docker 이미지 발행 및 개발 흐름 자동화를 위한 GitHub Actions 구성
 
 ## CI
 
@@ -36,11 +34,49 @@ DB_PASSWORD=postgres
 중복 실행 취소
 
 - `dev`와 Pull Request는 새 Push가 오면 이전 실행 취소
-- `main`은 이후 추가할 배포 Job이 중간에 끊기지 않도록 취소 제외
+- `main`은 이미지 발행이 중간에 끊기지 않도록 취소 제외
 
 실패 처리
 
 - Gradle 빌드 또는 테스트 실패 시 GitHub Actions 실패 처리
+
+## 이미지 발행
+
+실행 조건
+
+- `main` 브랜치 Push와 빌드 및 테스트 Job 성공
+- Pull Request와 `dev` Push에서는 실행하지 않음
+
+레지스트리와 이미지
+
+- Docker Hub 공개 저장소 `chaei388/dosirock-backend`
+- EC2의 x86 아키텍처에 맞춘 `linux/amd64` 이미지
+
+태그
+
+| 태그 | 용도 |
+| --- | --- |
+| 커밋 전체 해시 | 실제 배포 버전 지정과 이전 앱 이미지 수동 롤백 |
+| `latest` | 최근 발행 이미지 표시 |
+
+필요한 Secrets
+
+```text
+DOCKERHUB_USERNAME
+DOCKERHUB_TOKEN
+```
+
+- 계정 비밀번호 대신 Read & Write 권한의 Docker Hub Access Token 사용
+
+빌드 캐시
+
+- GitHub Actions 레이어 캐시 재사용을 통한 재빌드 시간 단축
+- 캐시 범위는 `dosirock-backend`로 지정
+
+실패 처리
+
+- 빌드나 테스트 실패 시 이미지 발행 생략
+- 로그인, 이미지 빌드 또는 업로드 실패 시 GitHub Actions 실패 처리
 
 ## dev 병합 시 이슈 종료
 
@@ -89,5 +125,5 @@ Closes #2
 └─ close-issues-on-dev-merge.yaml
 ```
 
-- `ci.yaml`: Gradle 빌드, 테스트 검증
+- `ci.yaml`: Gradle 빌드와 테스트 검증, `main` Push의 Docker 이미지 발행
 - `close-issues-on-dev-merge.yaml`: `dev` 병합 시 연결 이슈 종료
