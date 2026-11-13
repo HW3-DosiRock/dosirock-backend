@@ -9,23 +9,29 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-// User 엔티티의 PostgreSQL 저장과 이메일 제약 검증
+// User 엔티티의 PostgreSQL 저장과 이메일 및 외식 기준 금액 제약 검증
 @SpringBootTest
 @Transactional // 테스트 메서드가 끝나면 DB 변경 내용을 롤백
 class UserRepositoryTest {
 
     @Autowired // Spring이 필요한 객체를 자동으로 주입해주는 어노테이션
     private UserRepository userRepository;
+
+    // Entity의 초기값과 별개로 DB 기본값 및 제약을 확인하기 위한 SQL 실행
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     // 정규화한 이메일로 저장 전과 저장 후의 가입 여부 확인
     @Test
@@ -70,6 +76,84 @@ class UserRepositoryTest {
                 () -> userRepository.saveAndFlush(테스트_사용자(email))
         );
         assertTrue(exception.getMostSpecificCause().getMessage().contains("uq_users_email"));
+    }
+
+    // 기존 회원가입 생성 방식으로 만든 계정의 외식 기준 금액 기본값 저장 확인
+    @Test
+    @DisplayName("신규 계정의 외식 기준 금액 기본값 저장")
+    void 신규_계정의_외식_기준_금액_기본값_저장() {
+        User user = 테스트_사용자("repository-" + UUID.randomUUID() + "@example.com");
+        assertEquals(12_000, user.getDiningOutCost());
+
+        User saved = userRepository.saveAndFlush(user);
+
+        Integer diningOutCost = jdbcTemplate.queryForObject(
+                "SELECT dining_out_cost FROM users WHERE id = ?",
+                Integer.class,
+                saved.getId()
+        );
+        assertEquals(12_000, diningOutCost);
+    }
+
+    // 외식 기준 금액을 생략한 SQL 저장에도 DB 기본값 적용 확인
+    @Test
+    @DisplayName("외식 기준 금액 생략 시 DB 기본값 적용")
+    void 외식_기준_금액_생략_시_DB_기본값_적용() {
+        Long userId = jdbcTemplate.queryForObject("""
+                INSERT INTO users (email, password_hash, nickname, email_verified_at)
+                VALUES (?, 'encoded-password', '테스트사용자', CURRENT_TIMESTAMP)
+                RETURNING id
+                """, Long.class, "repository-" + UUID.randomUUID() + "@example.com");
+
+        User saved = userRepository.findById(userId).orElseThrow();
+
+        assertEquals(12_000, saved.getDiningOutCost());
+    }
+
+    // 허용 범위 양 끝 금액의 DB 저장과 Entity 조회 확인
+    @ParameterizedTest
+    @ValueSource(ints = {1_000, 100_000})
+    @DisplayName("외식 기준 금액 범위 양 끝값 저장과 조회")
+    void 외식_기준_금액_범위_양끝값_저장과_조회(int diningOutCost) {
+        Long userId = 외식_기준_금액을_지정한_사용자_저장(diningOutCost);
+
+        User saved = userRepository.findById(userId).orElseThrow();
+
+        assertEquals(diningOutCost, saved.getDiningOutCost());
+    }
+
+    // 애플리케이션을 거치지 않은 저장도 범위 밖 금액의 DB CHECK 제약 위반 확인
+    @ParameterizedTest
+    @ValueSource(ints = {999, 100_001})
+    @DisplayName("범위 밖 외식 기준 금액 저장 거부")
+    void 범위_밖_외식_기준_금액_저장_거부(int diningOutCost) {
+        DataIntegrityViolationException exception = assertThrows(
+                DataIntegrityViolationException.class,
+                () -> 외식_기준_금액을_지정한_사용자_저장(diningOutCost)
+        );
+
+        assertTrue(exception.getMostSpecificCause().getMessage().contains("chk_users_dining_out_cost_range"));
+    }
+
+    // 외식 기준 금액의 명시적인 null 저장에 대한 DB NOT NULL 제약 위반 확인
+    @Test
+    @DisplayName("외식 기준 금액 null 저장 거부")
+    void 외식_기준_금액_null_저장_거부() {
+        DataIntegrityViolationException exception = assertThrows(
+                DataIntegrityViolationException.class,
+                () -> 외식_기준_금액을_지정한_사용자_저장(null)
+        );
+
+        assertTrue(exception.getMostSpecificCause().getMessage().contains("dining_out_cost"));
+    }
+
+    // DB 제약 검증을 위한 외식 기준 금액 직접 지정과 저장 행 ID 반환
+    private Long 외식_기준_금액을_지정한_사용자_저장(Integer diningOutCost) {
+        return jdbcTemplate.queryForObject("""
+                INSERT INTO users (email, password_hash, nickname, email_verified_at, dining_out_cost)
+                VALUES (?, 'encoded-password', '테스트사용자', CURRENT_TIMESTAMP, ?)
+                RETURNING id
+                """, Long.class, "repository-" + UUID.randomUUID() + "@example.com", diningOutCost);
     }
 
     // Repository 저장 검증용 사용자 생성

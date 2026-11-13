@@ -7,6 +7,8 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestComponent;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -76,6 +78,30 @@ class GlobalExceptionHandlerTest {
                 .andExpect(jsonPath("$.error.code").value("ENDPOINT_NOT_FOUND"))
                 .andExpect(jsonPath("$.error.message").value("선택한 재료를 찾을 수 없습니다."))
                 .andExpect(jsonPath("$.error.details.ingredientId").value(1));
+    }
+
+    // 서비스에서 종료된 Access 세션을 발견한 경우에도 필터와 같은 invalid_token 헤더 반환
+    @Test
+    @DisplayName("서비스의 Access 세션 오류에 invalid_token 인증 헤더 반환")
+    void 서비스의_Access_세션_오류에_invalid_token_인증_헤더_반환() throws Exception {
+        mockMvc.perform(get("/test/errors/business-auth/AUTH_ACCESS_TOKEN_INVALID"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer error=\"invalid_token\""))
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.data").value(nullValue()))
+                .andExpect(jsonPath("$.error.code").value("AUTH_ACCESS_TOKEN_INVALID"))
+                .andExpect(jsonPath("$.error.message").value(ErrorCode.AUTH_ACCESS_TOKEN_INVALID.getMessage()));
+    }
+
+    // 로그인과 Refresh 실패는 Access 토큰 오류와 구분하여 기본 Bearer 헤더 유지
+    @ParameterizedTest
+    @EnumSource(value = ErrorCode.class, names = {"AUTH_LOGIN_FAILED", "AUTH_REFRESH_TOKEN_INVALID"})
+    @DisplayName("로그인과 재발급 실패의 기본 Bearer 인증 헤더 유지")
+    void 로그인과_재발급_실패의_기본_Bearer_인증_헤더_유지(ErrorCode errorCode) throws Exception {
+        mockMvc.perform(get("/test/errors/business-auth/" + errorCode.name()))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer"))
+                .andExpect(jsonPath("$.error.code").value(errorCode.name()));
     }
 
     // 요청 본문 검증 실패: 400과 name, email의 필드별 안내 반환
@@ -252,6 +278,12 @@ class GlobalExceptionHandlerTest {
         public CommonResponse<Void> businessDetails() {
             throw new BusinessException(ErrorCode.ENDPOINT_NOT_FOUND,
                     "선택한 재료를 찾을 수 없습니다.", Map.of("ingredientId", 1));
+        }
+
+        // 인증 관련 BusinessException의 상태와 인증 헤더 재현
+        @GetMapping("/business-auth/{errorCode}")
+        public CommonResponse<Void> businessAuth(@PathVariable ErrorCode errorCode) {
+            throw new BusinessException(errorCode);
         }
 
         // JSON 요청 본문 검증, 요청과 응답 미디어 타입을 JSON으로 제한

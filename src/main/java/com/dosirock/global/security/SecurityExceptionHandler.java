@@ -30,7 +30,7 @@ public class SecurityExceptionHandler implements AuthenticationEntryPoint, Acces
     // 토큰 미제출과 로그인 실패의 기본 Bearer 인증 안내
     public static final String BEARER_CHALLENGE = "Bearer";
     // 제출된 Access 토큰의 만료, 위조 또는 종료된 세션 안내
-    private static final String INVALID_TOKEN_CHALLENGE = BEARER_CHALLENGE + " error=\"invalid_token\"";
+    public static final String INVALID_TOKEN_CHALLENGE = BEARER_CHALLENGE + " error=\"invalid_token\"";
 
     private static final Logger log = LoggerFactory.getLogger(SecurityExceptionHandler.class);
 
