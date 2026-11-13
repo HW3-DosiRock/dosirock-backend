@@ -356,7 +356,7 @@ class UserServiceTest {
                 () -> userService.changePassword(user.getId(), requestedSessionId, 비밀번호_요청(NEW_PASSWORD)));
     }
 
-    // 새 트랜잭션 조회로 실제 저장된 사용자 정보 확인
+    // 사용자 ID로 계정 정보 조회
     private User 저장된_사용자() {
         return userRepository.findById(user.getId()).orElseThrow();
     }

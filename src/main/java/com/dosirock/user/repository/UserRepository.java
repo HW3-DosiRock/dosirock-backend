@@ -18,7 +18,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
     // 로그인 비밀번호 검증에 사용할 정규화된 이메일 기준 계정 조회
     Optional<User> findByEmail(String email);
 
-    // 같은 사용자의 로그인, 재발급과 로그아웃을 순서대로 처리할 사용자 행 락 획득
+    // 같은 사용자의 계정 정보와 세션 변경을 한 번에 하나씩 처리할 사용자 행 락 획득
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT u FROM User u WHERE u.id = :userId")
     Optional<User> findByIdForUpdate(@Param("userId") Long userId);

@@ -15,7 +15,7 @@ public record UserResponse(
         int diningOutCost
 ) {
 
-    // 비밀번호 해시를 제외한 내 정보 응답 생성
+    // User 엔티티를 비밀번호 해시가 포함되지 않은 내 정보 조회 응답으로 변환
     public static UserResponse from(User user) {
         return new UserResponse(user.getEmail(), user.getNickname(), user.getDiningOutCost());
     }

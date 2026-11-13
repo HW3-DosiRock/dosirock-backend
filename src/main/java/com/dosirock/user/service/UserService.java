@@ -72,7 +72,7 @@ public class UserService {
 
     // 같은 사용자의 변경을 한 번에 하나씩 처리하고 락 대기 중 종료되거나 교체된 세션 거부
     private User lockCurrentSessionUser(Long userId, UUID sessionId) {
-        // 계정 정보 변경과 로그인, 재발급 및 로그아웃에서 공유하는 사용자 행 쓰기 락 획득
+        // 같은 사용자의 변경 작업(로그인, 재발급, 로그아웃 등) 간 충돌을 막기 위한 사용자 행 쓰기 락 획득
         User user = userRepository.findByIdForUpdate(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.AUTH_ACCESS_TOKEN_INVALID));
 
