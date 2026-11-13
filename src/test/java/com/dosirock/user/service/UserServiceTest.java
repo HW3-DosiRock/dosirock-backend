@@ -1,0 +1,384 @@
+package com.dosirock.user.service;
+
+import com.dosirock.auth.domain.RefreshToken;
+import com.dosirock.auth.dto.LoginRequest;
+import com.dosirock.auth.dto.TokenResponse;
+import com.dosirock.auth.repository.RefreshTokenRepository;
+import com.dosirock.auth.service.AuthService;
+import com.dosirock.global.exception.BusinessException;
+import com.dosirock.global.exception.ErrorCode;
+import com.dosirock.user.domain.User;
+import com.dosirock.user.dto.UserDiningOutCostUpdateRequest;
+import com.dosirock.user.dto.UserNicknameUpdateRequest;
+import com.dosirock.user.dto.UserPasswordChangeRequest;
+import com.dosirock.user.dto.UserResponse;
+import com.dosirock.user.repository.UserRepository;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.mockito.invocation.InvocationOnMock;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mockingDetails;
+import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.when;
+
+// 실제 PostgreSQL에서 내 정보 변경, 세션 재확인과 동시 변경 및 트랜잭션 롤백 검증
+@SpringBootTest
+class UserServiceTest {
+
+    private static final Instant NOW = Instant.parse("2026-11-13T00:00:00Z");
+    private static final String CURRENT_PASSWORD = "Current123!";
+    private static final String NEW_PASSWORD = "Changed123!";
+
+    @Autowired
+    private UserService userService;
+    @Autowired
+    private AuthService authService;
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+    @PersistenceContext
+    private EntityManager entityManager;
+
+    @MockitoBean
+    private Clock clock;
+    @MockitoSpyBean
+    private UserRepository userRepository;
+    @MockitoSpyBean
+    private RefreshTokenRepository refreshTokenRepository;
+
+    private User user;
+    private User otherUser;
+    private String email;
+    private String otherEmail;
+    private String originalPasswordHash;
+    private UUID sessionId;
+    private TokenResponse tokens;
+
+    // 서로 다른 두 계정과 변경 대상 계정의 로그인 세션을 실제 커밋한 상태로 준비
+    @BeforeEach
+    void 계정과_현재_세션_준비() {
+        when(clock.instant()).thenReturn(NOW);
+        email = "mypage-" + UUID.randomUUID() + "@example.com";
+        otherEmail = "other-" + email;
+        originalPasswordHash = passwordEncoder.encode(CURRENT_PASSWORD);
+        user = userRepository.saveAndFlush(
+                new User(email,
+                        originalPasswordHash,
+                        "돌멩이1",
+                        NOW.minusSeconds(600)
+                )
+        );
+        otherUser = userRepository.saveAndFlush(
+                new User(
+                        otherEmail,
+                        originalPasswordHash,
+                        "다른돌멩이",
+                        NOW
+                )
+        );
+        tokens = authService.login(new LoginRequest(email, CURRENT_PASSWORD));
+        sessionId = refreshTokenRepository.findByUserId(user.getId()).orElseThrow().getSessionId();
+    }
+
+    // 별도 스레드에서 커밋한 변경까지 테스트 계정 기준으로 정리
+    @AfterEach
+    void 테스트_계정과_세션_정리() {
+        jdbcTemplate.update("DELETE FROM users WHERE email IN (?, ?)", email, otherEmail);
+    }
+
+    // 계정 정보와 기본 외식 금액을 응답하고 다른 계정과 구분하는지 확인
+    @Test
+    @DisplayName("사용자 ID에 해당하는 내 정보 조회")
+    void 사용자_ID에_해당하는_내_정보_조회() {
+        assertThat(userService.getMyInfo(user.getId())).isEqualTo(
+                new UserResponse(email, "돌멩이1", 12_000));
+        assertThat(userService.getMyInfo(otherUser.getId()).email()).isEqualTo(otherEmail);
+    }
+
+    // 닉네임과 금액의 실제 저장, 다른 필드와 다른 계정 및 현재 세션 유지 확인
+    @Test
+    @DisplayName("닉네임과 외식 기준 금액 수정 및 로그인 상태 유지")
+    void 닉네임과_외식_기준_금액_수정_및_로그인_상태_유지() {
+        userService.updateNickname(user.getId(), sessionId, new UserNicknameUpdateRequest(" 새돌멩이2 "));
+        userService.updateDiningOutCost(user.getId(), sessionId,
+                new UserDiningOutCostUpdateRequest(new BigDecimal("18000")));
+
+        assertThat(userService.getMyInfo(user.getId())).isEqualTo(
+                new UserResponse(email, "새돌멩이2", 18_000));
+        assertThat(userService.getMyInfo(otherUser.getId())).isEqualTo(
+                new UserResponse(otherEmail, "다른돌멩이", 12_000));
+        assertThat(저장된_사용자().getPasswordHash()).isEqualTo(originalPasswordHash);
+        assertThat(저장된_사용자().getEmailVerifiedAt()).isEqualTo(user.getEmailVerifiedAt());
+        assertThat(현재_세션_존재()).isTrue();
+        assertThat(authService.refresh(tokens.refreshToken()).accessToken()).isNotBlank();
+    }
+
+    // 새 해시 저장과 세션 삭제, 이전 비밀번호 및 Refresh 거부와 새 비밀번호 로그인 확인
+    @Test
+    @DisplayName("비밀번호 변경과 기존 세션 종료 및 다른 계정 유지")
+    void 비밀번호_변경과_기존_세션_종료_및_다른_계정_유지() {
+        userService.changePassword(user.getId(), sessionId, 비밀번호_요청(NEW_PASSWORD));
+
+        String hash = 저장된_사용자().getPasswordHash();
+        assertThat(hash).isNotEqualTo(originalPasswordHash).isNotEqualTo(NEW_PASSWORD);
+        assertThat(passwordEncoder.matches(NEW_PASSWORD, hash)).isTrue();
+        assertThat(현재_세션_존재()).isFalse();
+        assertThat(refreshTokenRepository.findByUserId(user.getId())).isEmpty();
+        assertThat(userService.getMyInfo(user.getId())).isEqualTo(
+                new UserResponse(email, "돌멩이1", 12_000));
+        assertThat(userRepository.findById(otherUser.getId())
+                .orElseThrow().getPasswordHash()).isEqualTo(originalPasswordHash);
+        오류_확인(ErrorCode.AUTH_REFRESH_TOKEN_INVALID, () -> authService.refresh(tokens.refreshToken()));
+        오류_확인(ErrorCode.AUTH_LOGIN_FAILED, () -> authService.login(new LoginRequest(email, CURRENT_PASSWORD)));
+        assertThat(authService.login(new LoginRequest(email, NEW_PASSWORD)).accessToken()).isNotBlank();
+    }
+
+    // 현재 비밀번호 불일치 시 해시와 로그인 세션 유지 확인
+    @Test
+    @DisplayName("현재 비밀번호 불일치 거부와 기존 상태 유지")
+    void 현재_비밀번호_불일치_거부와_기존_상태_유지() {
+        오류_확인(ErrorCode.AUTH_CURRENT_PASSWORD_MISMATCH, () -> userService.changePassword(
+                user.getId(), sessionId, new UserPasswordChangeRequest("Wrong123!", NEW_PASSWORD)
+        ));
+        기존_정보와_세션_유지_확인();
+    }
+
+    // 현재 비밀번호와 같은 새 비밀번호 거부 및 세션 유지 확인
+    @Test
+    @DisplayName("현재 비밀번호 재사용 거부와 기존 상태 유지")
+    void 현재_비밀번호_재사용_거부와_기존_상태_유지() {
+        오류_확인(ErrorCode.AUTH_PASSWORD_SAME_AS_CURRENT,
+                () -> userService.changePassword(user.getId(), sessionId, 비밀번호_요청(CURRENT_PASSWORD)));
+        기존_정보와_세션_유지_확인();
+    }
+
+    // 새 로그인으로 교체된 이전 세션의 세 가지 변경 모두 거부 확인
+    @Test
+    @DisplayName("새 로그인으로 교체된 세션의 정보 변경 거부")
+    void 새_로그인으로_교체된_세션의_정보_변경_거부() {
+        authService.login(new LoginRequest(email, CURRENT_PASSWORD));
+        모든_변경_거부_확인(sessionId);
+        assertThat(refreshTokenRepository.findByUserId(user.getId())
+                .orElseThrow().getSessionId()).isNotEqualTo(sessionId);
+        assertThat(저장된_사용자().getPasswordHash()).isEqualTo(originalPasswordHash);
+    }
+
+    // 만료 시각과 같은 순간부터 닉네임, 금액과 비밀번호 변경 모두 거부 확인
+    @Test
+    @DisplayName("세션 만료 시각부터 모든 정보 변경 거부")
+    void 세션_만료_시각부터_모든_정보_변경_거부() {
+        RefreshToken session = refreshTokenRepository.findByUserId(user.getId()).orElseThrow();
+        when(clock.instant()).thenReturn(session.getExpiresAt());
+        모든_변경_거부_확인(sessionId);
+        assertThat(저장된_사용자().getPasswordHash()).isEqualTo(originalPasswordHash);
+    }
+
+    // 세션 없는 계정과 다른 세션 식별자의 변경 거부 확인
+    @Test
+    @DisplayName("일치하지 않거나 삭제된 세션의 정보 변경 거부")
+    void 일치하지_않거나_삭제된_세션의_정보_변경_거부() {
+        모든_변경_거부_확인(UUID.randomUUID());
+        jdbcTemplate.update("DELETE FROM refresh_tokens WHERE user_id = ?", user.getId());
+        모든_변경_거부_확인(sessionId);
+        assertThat(저장된_사용자().getPasswordHash()).isEqualTo(originalPasswordHash);
+    }
+
+    // 삭제된 사용자는 조회와 변경 모두 인증 오류로 처리하는지 확인
+    @Test
+    @DisplayName("삭제된 계정의 내 정보 조회와 변경 거부")
+    void 삭제된_계정의_내_정보_조회와_변경_거부() {
+        jdbcTemplate.update("DELETE FROM users WHERE id = ?", user.getId());
+        오류_확인(ErrorCode.AUTH_ACCESS_TOKEN_INVALID, () -> userService.getMyInfo(user.getId()));
+        모든_변경_거부_확인(sessionId);
+    }
+
+    // 두 요청이 락 조회에 함께 도착한 뒤 각각의 트랜잭션으로 변경, 한 건만 성공 확인
+    @Test
+    @DisplayName("동시 비밀번호 변경 중 한 건만 성공")
+    void 동시_비밀번호_변경_중_한_건만_성공() throws Exception {
+        CyclicBarrier ready = new CyclicBarrier(2);
+        doAnswer(invocation -> {
+            ready.await(5, TimeUnit.SECONDS);
+            return 사용자_행_락_원본_조회(invocation);
+        }).when(userRepository).findByIdForUpdate(user.getId());
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            Future<ErrorCode> first = executor.submit(this::비밀번호_변경_결과);
+            Future<ErrorCode> second = executor.submit(this::비밀번호_변경_결과);
+            assertThat(new ErrorCode[]{first.get(15, TimeUnit.SECONDS), second.get(15, TimeUnit.SECONDS)})
+                    .containsExactlyInAnyOrder(null, ErrorCode.AUTH_ACCESS_TOKEN_INVALID);
+            assertThat(passwordEncoder.matches(NEW_PASSWORD, 저장된_사용자().getPasswordHash())).isTrue();
+            assertThat(현재_세션_존재()).isFalse();
+        } finally {
+            executor.shutdownNow();
+            executor.awaitTermination(5, TimeUnit.SECONDS);
+        }
+    }
+
+    // 같은 사용자 행 락으로 서로 다른 정보의 동시 변경이 이전 값으로 덮이지 않는지 확인
+    @Test
+    @DisplayName("동시 닉네임과 금액 수정의 저장값 유지")
+    void 동시_닉네임과_금액_수정의_저장값_유지() throws Exception {
+        CyclicBarrier ready = new CyclicBarrier(2);
+        doAnswer(invocation -> {
+            ready.await(5, TimeUnit.SECONDS);
+            return 사용자_행_락_원본_조회(invocation);
+        }).when(userRepository).findByIdForUpdate(user.getId());
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> nickname = executor.submit(() -> userService.updateNickname(
+                    user.getId(), sessionId, new UserNicknameUpdateRequest("새돌멩이2")));
+            Future<?> cost = executor.submit(() -> userService.updateDiningOutCost(
+                    user.getId(), sessionId, new UserDiningOutCostUpdateRequest(new BigDecimal("18000"))));
+            nickname.get(15, TimeUnit.SECONDS);
+            cost.get(15, TimeUnit.SECONDS);
+            assertThat(userService.getMyInfo(user.getId())).isEqualTo(
+                    new UserResponse(email, "새돌멩이2", 18_000));
+            assertThat(현재_세션_존재()).isTrue();
+        } finally {
+            executor.shutdownNow();
+            executor.awaitTermination(5, TimeUnit.SECONDS);
+        }
+    }
+
+    // 요청이 사용자 행 락을 기다리는 동안 세션이 끝나면 락 획득 후 거부되는지 확인
+    @Test
+    @DisplayName("사용자 행 락 대기 중 종료된 세션의 변경 거부")
+    void 사용자_행_락_대기_중_종료된_세션의_변경_거부() throws Exception {
+        CountDownLatch attempted = new CountDownLatch(1);
+        doAnswer(invocation -> {
+            attempted.countDown();
+            return 사용자_행_락_원본_조회(invocation);
+        }).when(userRepository).findByIdForUpdate(user.getId());
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        try {
+            Future<ErrorCode> request = new TransactionTemplate(transactionManager).execute(status -> {
+                // 별도 트랜잭션이 같은 행을 잠근 상태에서 변경 요청 시작
+                userRepository.findByEmailForUpdate(email).orElseThrow();
+                Future<ErrorCode> pending = executor.submit(this::비밀번호_변경_결과);
+                try {
+                    assertThat(attempted.await(5, TimeUnit.SECONDS)).isTrue();
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(exception);
+                }
+                jdbcTemplate.update("DELETE FROM refresh_tokens WHERE user_id = ?", user.getId());
+                return pending;
+            });
+            assertThat(request.get(15, TimeUnit.SECONDS)).isEqualTo(ErrorCode.AUTH_ACCESS_TOKEN_INVALID);
+            assertThat(저장된_사용자().getPasswordHash()).isEqualTo(originalPasswordHash);
+        } finally {
+            executor.shutdownNow();
+            executor.awaitTermination(5, TimeUnit.SECONDS);
+        }
+    }
+
+    // 실제 비밀번호 UPDATE와 세션 DELETE 후 오류를 발생시켜 두 변경의 전체 롤백 확인
+    @Test
+    @DisplayName("비밀번호 변경과 세션 삭제 실패 시 전체 롤백 및 재시도")
+    void 비밀번호_변경과_세션_삭제_실패_시_전체_롤백_및_재시도() {
+        AtomicBoolean writesApplied = new AtomicBoolean();
+        doAnswer(invocation -> {
+            entityManager.flush();
+            jdbcTemplate.update("DELETE FROM refresh_tokens WHERE user_id = ?", user.getId());
+            writesApplied.set(passwordEncoder.matches(NEW_PASSWORD, 저장된_사용자().getPasswordHash())
+                    && !현재_세션_존재());
+            throw new DataIntegrityViolationException("test session deletion failure");
+        }).when(refreshTokenRepository).deleteByUserId(user.getId());
+
+        assertThrows(DataIntegrityViolationException.class,
+                () -> userService.changePassword(user.getId(), sessionId, 비밀번호_요청(NEW_PASSWORD)));
+        assertThat(writesApplied).isTrue();
+        기존_정보와_세션_유지_확인();
+        reset(refreshTokenRepository);
+        userService.changePassword(user.getId(), sessionId, 비밀번호_요청(NEW_PASSWORD));
+        assertThat(passwordEncoder.matches(NEW_PASSWORD, 저장된_사용자().getPasswordHash())).isTrue();
+    }
+
+    // 동시 요청의 대기 시점 조정 후에도 Spring Data 프록시의 실제 행 락 조회 유지
+    private Object 사용자_행_락_원본_조회(InvocationOnMock invocation) throws Throwable {
+        return mockingDetails(userRepository).getMockCreationSettings().getDefaultAnswer().answer(invocation);
+    }
+
+    // 같은 사용자와 세션에 대한 비밀번호 변경 결과의 오류 코드 반환, 성공 시 null
+    private ErrorCode 비밀번호_변경_결과() {
+        try {
+            userService.changePassword(user.getId(), sessionId, 비밀번호_요청(NEW_PASSWORD));
+            return null;
+        } catch (BusinessException exception) {
+            return exception.getErrorCode();
+        }
+    }
+
+    // 현재 비밀번호와 전달한 새 비밀번호로 변경 요청 생성
+    private UserPasswordChangeRequest 비밀번호_요청(String newPassword) {
+        return new UserPasswordChangeRequest(CURRENT_PASSWORD, newPassword);
+    }
+
+    // 세 가지 변경의 동일한 세션 거부 정책 확인
+    private void 모든_변경_거부_확인(UUID requestedSessionId) {
+        오류_확인(ErrorCode.AUTH_ACCESS_TOKEN_INVALID, () -> userService.updateNickname(
+                user.getId(), requestedSessionId, new UserNicknameUpdateRequest("새돌멩이2")));
+        오류_확인(ErrorCode.AUTH_ACCESS_TOKEN_INVALID, () -> userService.updateDiningOutCost(
+                user.getId(), requestedSessionId, new UserDiningOutCostUpdateRequest(new BigDecimal("18000"))));
+        오류_확인(ErrorCode.AUTH_ACCESS_TOKEN_INVALID,
+                () -> userService.changePassword(user.getId(), requestedSessionId, 비밀번호_요청(NEW_PASSWORD)));
+    }
+
+    // 새 트랜잭션 조회로 실제 저장된 사용자 정보 확인
+    private User 저장된_사용자() {
+        return userRepository.findById(user.getId()).orElseThrow();
+    }
+
+    // 사용자와 세션 식별자 및 현재 시각에 해당하는 활성 세션 확인
+    private boolean 현재_세션_존재() {
+        return refreshTokenRepository.existsByUserIdAndSessionIdAndExpiresAtAfter(user.getId(), sessionId, NOW);
+    }
+
+    // 실패 요청 후 계정 정보와 기존 로그인 세션 유지 확인
+    private void 기존_정보와_세션_유지_확인() {
+        assertThat(저장된_사용자().getPasswordHash()).isEqualTo(originalPasswordHash);
+        assertThat(userService.getMyInfo(user.getId())).isEqualTo(
+                new UserResponse(email, "돌멩이1", 12_000));
+        assertThat(현재_세션_존재()).isTrue();
+        assertThat(refreshTokenRepository.findByUserId(user.getId())
+                .orElseThrow().getSessionId()).isEqualTo(sessionId);
+    }
+
+    // 서비스 오류 코드 확인
+    private void 오류_확인(ErrorCode expected, Runnable action) {
+        BusinessException exception = assertThrows(BusinessException.class, action::run);
+        assertThat(exception.getErrorCode()).isEqualTo(expected);
+    }
+}

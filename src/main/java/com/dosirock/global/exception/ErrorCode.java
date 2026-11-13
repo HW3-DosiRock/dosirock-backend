@@ -47,6 +47,9 @@ public enum ErrorCode {
     // 코드 확인이 완료되지 않은 인증 이력으로 비밀번호 변경 요청
     AUTH_VERIFICATION_NOT_CONFIRMED(HttpStatus.CONFLICT, "이메일 인증을 먼저 완료해 주세요."),
 
+    // 로그인한 사용자가 제출한 현재 비밀번호 불일치
+    AUTH_CURRENT_PASSWORD_MISMATCH(HttpStatus.BAD_REQUEST, "현재 비밀번호가 일치하지 않습니다."),
+
     // 현재 비밀번호와 같은 비밀번호로 변경 요청
     AUTH_PASSWORD_SAME_AS_CURRENT(HttpStatus.BAD_REQUEST, "현재 비밀번호와 다른 비밀번호를 입력해 주세요."),
 

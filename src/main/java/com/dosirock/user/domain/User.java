@@ -50,7 +50,7 @@ public class User {
     @Column(name = "nickname", nullable = false, length = 10)
     private String nickname;
 
-    // 예상 절약액 계산에 사용할 외식 한 끼 기준 금액, 기본 12,000원
+    // 예상 절약액 계산에 사용할 외식 기준 금액, 기본 12,000원
     @Column(name = "dining_out_cost", nullable = false)
     private int diningOutCost = 12_000;
 
@@ -75,6 +75,16 @@ public class User {
         this.passwordHash = passwordHash;
         this.nickname = nickname;
         this.emailVerifiedAt = emailVerifiedAt;
+    }
+
+    // 앞뒤 공백 제거와 형식 검증을 마친 닉네임 반영
+    public void changeNickname(String nickname) {
+        this.nickname = nickname;
+    }
+
+    // 허용 금액 범위 검증을 마친 외식 기준 금액 반영
+    public void changeDiningOutCost(int diningOutCost) {
+        this.diningOutCost = diningOutCost;
     }
 
     // 새 비밀번호의 BCrypt 해시 반영
