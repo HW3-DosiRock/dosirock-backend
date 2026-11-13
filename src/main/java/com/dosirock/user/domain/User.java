@@ -21,7 +21,7 @@ import java.time.Instant;
 // TIMESTAMPTZ는 동일한 시점을 저장하므로 Instant 사용
 // 화면 표시 시 사용자 시간대로 변환
 
-// 사용자 계정과 이메일 인증 상태를 나타내는 User 엔티티
+// 사용자 계정 정보와 개인 설정을 저장하는 User 엔티티
 @Entity
 @Table(name = "users")
 @Getter
@@ -49,6 +49,10 @@ public class User {
     // 서비스 표시용 닉네임
     @Column(name = "nickname", nullable = false, length = 10)
     private String nickname;
+
+    // 예상 절약액 계산에 사용할 외식 한 끼 기준 금액, 기본 12,000원
+    @Column(name = "dining_out_cost", nullable = false)
+    private int diningOutCost = 12_000;
 
     // 회원가입 이메일 인증 완료 시각
     @Column(name = "email_verified_at", nullable = false)
