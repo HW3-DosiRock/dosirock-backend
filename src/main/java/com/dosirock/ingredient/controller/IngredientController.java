@@ -49,10 +49,16 @@ public class IngredientController {
                                     "storageMethod":"ROOM_TEMPERATURE","storageDays":14},
                                     {"id":2,"name":"배추","category":"VEGETABLE","unit":"개",
                                     "decimalPlaces":1,"managementType":"QUANTITY",
-                                    "storageMethod":"REFRIGERATED","storageDays":7},
-                                    {"id":3,"name":"간장","category":"BASIC","unit":"ml",
+                                    "storageMethod":"REFRIGERATED","storageDays":5},
+                                    {"id":3,"name":"맛김","category":"SEAFOOD","unit":"g",
+                                    "decimalPlaces":0,"managementType":"QUANTITY",
+                                    "storageMethod":"FROZEN","storageDays":30},
+                                    {"id":4,"name":"마른멸치","category":"BASIC","unit":"g",
                                     "decimalPlaces":0,"managementType":"PRESENCE",
-                                    "storageMethod":null,"storageDays":null}],"totalCount":3},"error":null}
+                                    "storageMethod":null,"storageDays":null},
+                                    {"id":5,"name":"간장","category":"BASIC","unit":"ml",
+                                    "decimalPlaces":0,"managementType":"PRESENCE",
+                                    "storageMethod":null,"storageDays":null}],"totalCount":5},"error":null}
                                     """),
                             @ExampleObject(name = "빈 목록", value = """
                                     {"success":true,"data":{"items":[],"totalCount":0},"error":null}
