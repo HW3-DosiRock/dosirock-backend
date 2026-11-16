@@ -8,6 +8,6 @@ import java.util.List;
 // 서비스 공통 재료 기준 정보의 저장과 조회를 담당하는 Repository
 public interface IngredientRepository extends JpaRepository<Ingredient, Long> {
 
-    // 재료 ID 오름차순의 전체 목록 조회
-    List<Ingredient> findAllByOrderByIdAsc();
+    // 카테고리 코드와 카테고리 안의 표시 순서 오름차순 조회
+    List<Ingredient> findAllByOrderByCategoryAscDisplayOrderAsc();
 }

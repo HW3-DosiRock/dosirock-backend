@@ -29,11 +29,11 @@ public class IngredientController {
 
     private final IngredientService ingredientService;
 
-    // 재료 ID 오름차순의 전체 목록 조회: GET /api/ingredients
+    // 카테고리별 표시 순서에 따른 전체 재료 목록 조회: GET /api/ingredients
     @Operation(summary = "재료 목록 조회", description = """
-            - 재료 ID 오름차순의 전체 목록과 전체 개수 반환
-            - 기본 재료의 보관 방법과 보관 일수는 null, 등록된 재료가 없으면 빈 목록 반환
-            - 보관 방법은 권장 사용일 안내용 고정 기준이며 사용자 선택 및 변경 기능 없음
+            - 카테고리 코드와 분류 내 표시 순서 오름차순 정렬
+            - 화면의 분류 순서는 앱에서 지정하고 분류 내 재료는 응답 순서 유지
+            - 기본 재료의 보관 정보는 null, 재료가 없으면 빈 목록 반환
             """)
     @ApiResponse(
             responseCode = "200",
@@ -44,21 +44,21 @@ public class IngredientController {
                     examples = {
                             @ExampleObject(name = "재료 목록", value = """
                                     {"success":true,"data":{"items":[
+                                    {"id":5,"name":"간장","category":"BASIC","unit":"ml",
+                                    "decimalPlaces":0,"managementType":"PRESENCE",
+                                    "storageMethod":null,"storageDays":null},
+                                    {"id":4,"name":"마른멸치","category":"BASIC","unit":"g",
+                                    "decimalPlaces":0,"managementType":"PRESENCE",
+                                    "storageMethod":null,"storageDays":null},
+                                    {"id":3,"name":"맛김","category":"SEAFOOD","unit":"g",
+                                    "decimalPlaces":0,"managementType":"QUANTITY",
+                                    "storageMethod":"FROZEN","storageDays":30},
                                     {"id":1,"name":"양파","category":"VEGETABLE","unit":"g",
                                     "decimalPlaces":0,"managementType":"QUANTITY",
                                     "storageMethod":"ROOM_TEMPERATURE","storageDays":14},
                                     {"id":2,"name":"배추","category":"VEGETABLE","unit":"개",
                                     "decimalPlaces":1,"managementType":"QUANTITY",
-                                    "storageMethod":"REFRIGERATED","storageDays":5},
-                                    {"id":3,"name":"맛김","category":"SEAFOOD","unit":"g",
-                                    "decimalPlaces":0,"managementType":"QUANTITY",
-                                    "storageMethod":"FROZEN","storageDays":30},
-                                    {"id":4,"name":"마른멸치","category":"BASIC","unit":"g",
-                                    "decimalPlaces":0,"managementType":"PRESENCE",
-                                    "storageMethod":null,"storageDays":null},
-                                    {"id":5,"name":"간장","category":"BASIC","unit":"ml",
-                                    "decimalPlaces":0,"managementType":"PRESENCE",
-                                    "storageMethod":null,"storageDays":null}],"totalCount":5},"error":null}
+                                    "storageMethod":"REFRIGERATED","storageDays":5}],"totalCount":5},"error":null}
                                     """),
                             @ExampleObject(name = "빈 목록", value = """
                                     {"success":true,"data":{"items":[],"totalCount":0},"error":null}

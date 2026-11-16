@@ -15,10 +15,10 @@ public class IngredientService {
 
     private final IngredientRepository ingredientRepository;
 
-    // 재료 ID 오름차순으로 조회한 전체 목록의 응답 변환
+    // 카테고리 코드와 카테고리별 표시 순서로 조회한 전체 목록의 응답 변환
     @Transactional(readOnly = true)
     public List<IngredientResponse> getIngredients() {
-        return ingredientRepository.findAllByOrderByIdAsc().stream()
+        return ingredientRepository.findAllByOrderByCategoryAscDisplayOrderAsc().stream()
                 .map(IngredientResponse::from)
                 .toList();
     }

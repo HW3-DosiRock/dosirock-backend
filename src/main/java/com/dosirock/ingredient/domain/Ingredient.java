@@ -59,6 +59,10 @@ public class Ingredient {
     @Column(name = "storage_days")
     private Integer storageDays;
 
+    // 재료 ID와 독립적으로 관리하는 카테고리 안의 표시 순서
+    @Column(name = "display_order", nullable = false)
+    private short displayOrder;
+
     // 생성자: 전달받은 재료 기준 정보로 엔티티 생성
     public Ingredient(
             String name,
@@ -67,7 +71,8 @@ public class Ingredient {
             short decimalPlaces,
             IngredientManagementType managementType,
             IngredientStorageMethod storageMethod,
-            Integer storageDays
+            Integer storageDays,
+            short displayOrder
     ) {
         this.name = name;
         this.category = category;
@@ -76,5 +81,6 @@ public class Ingredient {
         this.managementType = managementType;
         this.storageMethod = storageMethod;
         this.storageDays = storageDays;
+        this.displayOrder = displayOrder;
     }
 }

@@ -55,76 +55,77 @@ class IngredientSeedTest {
     // SQL 복사 대신 확정된 재료 목록을 기준으로 이름과 각 필드의 기대값 대조
     @ParameterizedTest(name = "{0}의 기준 정보")
     @CsvSource(nullValues = "NULL", textBlock = """
-            양파, VEGETABLE, G, 0, QUANTITY, ROOM_TEMPERATURE, 14
-            당근, VEGETABLE, G, 0, QUANTITY, REFRIGERATED, 14
-            애호박, VEGETABLE, PIECE, 1, QUANTITY, REFRIGERATED, 5
-            배추, VEGETABLE, PIECE, 1, QUANTITY, REFRIGERATED, 5
-            대파, VEGETABLE, G, 0, QUANTITY, REFRIGERATED, 7
-            고구마, VEGETABLE, G, 0, QUANTITY, ROOM_TEMPERATURE, 14
-            감자, VEGETABLE, G, 0, QUANTITY, ROOM_TEMPERATURE, 14
-            양배추, VEGETABLE, PIECE, 1, QUANTITY, REFRIGERATED, 14
-            시금치, VEGETABLE, G, 0, QUANTITY, REFRIGERATED, 3
-            상추, VEGETABLE, G, 0, QUANTITY, REFRIGERATED, 3
-            오이, VEGETABLE, PIECE, 1, QUANTITY, REFRIGERATED, 7
-            토마토, VEGETABLE, G, 0, QUANTITY, REFRIGERATED, 5
-            무, VEGETABLE, PIECE, 1, QUANTITY, REFRIGERATED, 14
-            오이맛고추, VEGETABLE, G, 0, QUANTITY, REFRIGERATED, 7
-            꽈리고추, VEGETABLE, G, 0, QUANTITY, REFRIGERATED, 7
-            청양고추, VEGETABLE, G, 0, QUANTITY, REFRIGERATED, 7
-            쪽파, VEGETABLE, G, 0, QUANTITY, REFRIGERATED, 5
-            가지, VEGETABLE, PIECE, 1, QUANTITY, REFRIGERATED, 5
-            미나리, VEGETABLE, G, 0, QUANTITY, REFRIGERATED, 4
-            깻잎, VEGETABLE, G, 0, QUANTITY, REFRIGERATED, 3
-            부추, VEGETABLE, G, 0, QUANTITY, REFRIGERATED, 4
-            마늘, VEGETABLE, G, 0, QUANTITY, REFRIGERATED, 7
-            양상추, VEGETABLE, G, 0, QUANTITY, REFRIGERATED, 7
-            콩나물, VEGETABLE, G, 0, QUANTITY, REFRIGERATED, 3
-            팽이버섯, MUSHROOM, G, 0, QUANTITY, REFRIGERATED, 5
-            느타리버섯, MUSHROOM, G, 0, QUANTITY, REFRIGERATED, 5
-            새송이버섯, MUSHROOM, G, 0, QUANTITY, REFRIGERATED, 7
-            양송이버섯, MUSHROOM, G, 0, QUANTITY, REFRIGERATED, 5
-            표고버섯, MUSHROOM, G, 0, QUANTITY, REFRIGERATED, 7
-            소고기(수입), MEAT, G, 0, QUANTITY, REFRIGERATED, 3
-            돼지 앞다리살, MEAT, G, 0, QUANTITY, REFRIGERATED, 2
-            돼지 목살, MEAT, G, 0, QUANTITY, REFRIGERATED, 2
-            삼겹살, MEAT, G, 0, QUANTITY, REFRIGERATED, 2
-            삼겹살(수입), MEAT, G, 0, QUANTITY, REFRIGERATED, 2
-            닭고기, MEAT, G, 0, QUANTITY, REFRIGERATED, 2
-            마른멸치, BASIC, G, 0, PRESENCE, NULL, NULL
-            북어, SEAFOOD, G, 0, QUANTITY, FROZEN, 180
-            마른미역, SEAFOOD, G, 0, QUANTITY, ROOM_TEMPERATURE, 60
-            달걀, OTHER, PIECE, 0, QUANTITY, REFRIGERATED, 21
-            두부, OTHER, G, 0, QUANTITY, REFRIGERATED, 4
-            우유, OTHER, ML, 0, QUANTITY, REFRIGERATED, 3
-            김치, OTHER, G, 0, QUANTITY, REFRIGERATED, 30
-            맛김, SEAFOOD, G, 0, QUANTITY, FROZEN, 30
-            다진 마늘, BASIC, G, 0, PRESENCE, NULL, NULL
-            소금, BASIC, G, 0, PRESENCE, NULL, NULL
-            고추장, BASIC, G, 0, PRESENCE, NULL, NULL
-            고춧가루, BASIC, G, 0, PRESENCE, NULL, NULL
-            깨, BASIC, G, 0, PRESENCE, NULL, NULL
-            새우젓, BASIC, G, 0, PRESENCE, NULL, NULL
-            건다시마, BASIC, G, 0, PRESENCE, NULL, NULL
-            설탕, BASIC, G, 0, PRESENCE, NULL, NULL
-            된장, BASIC, G, 0, PRESENCE, NULL, NULL
-            조미료, BASIC, G, 0, PRESENCE, NULL, NULL
-            굴소스, BASIC, G, 0, PRESENCE, NULL, NULL
-            참치액젓, BASIC, G, 0, PRESENCE, NULL, NULL
-            멸치액젓, BASIC, G, 0, PRESENCE, NULL, NULL
-            간장, BASIC, ML, 0, PRESENCE, NULL, NULL
-            미림(맛술), BASIC, ML, 0, PRESENCE, NULL, NULL
+            양파, VEGETABLE, G, 0, QUANTITY, ROOM_TEMPERATURE, 14, 1
+            당근, VEGETABLE, G, 0, QUANTITY, REFRIGERATED, 14, 6
+            애호박, VEGETABLE, PIECE, 1, QUANTITY, REFRIGERATED, 5, 16
+            배추, VEGETABLE, PIECE, 1, QUANTITY, REFRIGERATED, 5, 10
+            대파, VEGETABLE, G, 0, QUANTITY, REFRIGERATED, 7, 2
+            고구마, VEGETABLE, G, 0, QUANTITY, ROOM_TEMPERATURE, 14, 7
+            감자, VEGETABLE, G, 0, QUANTITY, ROOM_TEMPERATURE, 14, 8
+            양배추, VEGETABLE, PIECE, 1, QUANTITY, REFRIGERATED, 14, 11
+            시금치, VEGETABLE, G, 0, QUANTITY, REFRIGERATED, 3, 15
+            상추, VEGETABLE, G, 0, QUANTITY, REFRIGERATED, 3, 13
+            오이, VEGETABLE, PIECE, 1, QUANTITY, REFRIGERATED, 7, 17
+            토마토, VEGETABLE, G, 0, QUANTITY, REFRIGERATED, 5, 21
+            무, VEGETABLE, PIECE, 1, QUANTITY, REFRIGERATED, 14, 9
+            오이맛고추, VEGETABLE, G, 0, QUANTITY, REFRIGERATED, 7, 18
+            꽈리고추, VEGETABLE, G, 0, QUANTITY, REFRIGERATED, 7, 19
+            청양고추, VEGETABLE, G, 0, QUANTITY, REFRIGERATED, 7, 20
+            쪽파, VEGETABLE, G, 0, QUANTITY, REFRIGERATED, 5, 3
+            가지, VEGETABLE, PIECE, 1, QUANTITY, REFRIGERATED, 5, 22
+            미나리, VEGETABLE, G, 0, QUANTITY, REFRIGERATED, 4, 23
+            깻잎, VEGETABLE, G, 0, QUANTITY, REFRIGERATED, 3, 14
+            부추, VEGETABLE, G, 0, QUANTITY, REFRIGERATED, 4, 24
+            마늘, VEGETABLE, G, 0, QUANTITY, REFRIGERATED, 7, 4
+            양상추, VEGETABLE, G, 0, QUANTITY, REFRIGERATED, 7, 12
+            콩나물, VEGETABLE, G, 0, QUANTITY, REFRIGERATED, 3, 5
+            팽이버섯, MUSHROOM, G, 0, QUANTITY, REFRIGERATED, 5, 1
+            느타리버섯, MUSHROOM, G, 0, QUANTITY, REFRIGERATED, 5, 2
+            새송이버섯, MUSHROOM, G, 0, QUANTITY, REFRIGERATED, 7, 3
+            양송이버섯, MUSHROOM, G, 0, QUANTITY, REFRIGERATED, 5, 4
+            표고버섯, MUSHROOM, G, 0, QUANTITY, REFRIGERATED, 7, 5
+            소고기(수입), MEAT, G, 0, QUANTITY, REFRIGERATED, 3, 5
+            돼지 앞다리살, MEAT, G, 0, QUANTITY, REFRIGERATED, 2, 1
+            돼지 목살, MEAT, G, 0, QUANTITY, REFRIGERATED, 2, 2
+            삼겹살, MEAT, G, 0, QUANTITY, REFRIGERATED, 2, 3
+            삼겹살(수입), MEAT, G, 0, QUANTITY, REFRIGERATED, 2, 4
+            닭고기, MEAT, G, 0, QUANTITY, REFRIGERATED, 2, 6
+            마른멸치, BASIC, G, 0, PRESENCE, NULL, NULL, 16
+            북어, SEAFOOD, G, 0, QUANTITY, FROZEN, 180, 3
+            마른미역, SEAFOOD, G, 0, QUANTITY, ROOM_TEMPERATURE, 60, 1
+            달걀, OTHER, PIECE, 0, QUANTITY, REFRIGERATED, 21, 1
+            두부, OTHER, G, 0, QUANTITY, REFRIGERATED, 4, 2
+            우유, OTHER, ML, 0, QUANTITY, REFRIGERATED, 3, 3
+            김치, OTHER, G, 0, QUANTITY, REFRIGERATED, 30, 4
+            맛김, SEAFOOD, G, 0, QUANTITY, FROZEN, 30, 2
+            다진 마늘, BASIC, G, 0, PRESENCE, NULL, NULL, 1
+            소금, BASIC, G, 0, PRESENCE, NULL, NULL, 2
+            고추장, BASIC, G, 0, PRESENCE, NULL, NULL, 10
+            고춧가루, BASIC, G, 0, PRESENCE, NULL, NULL, 9
+            깨, BASIC, G, 0, PRESENCE, NULL, NULL, 14
+            새우젓, BASIC, G, 0, PRESENCE, NULL, NULL, 12
+            건다시마, BASIC, G, 0, PRESENCE, NULL, NULL, 15
+            설탕, BASIC, G, 0, PRESENCE, NULL, NULL, 4
+            된장, BASIC, G, 0, PRESENCE, NULL, NULL, 11
+            조미료, BASIC, G, 0, PRESENCE, NULL, NULL, 3
+            굴소스, BASIC, G, 0, PRESENCE, NULL, NULL, 6
+            참치액젓, BASIC, G, 0, PRESENCE, NULL, NULL, 7
+            멸치액젓, BASIC, G, 0, PRESENCE, NULL, NULL, 8
+            간장, BASIC, ML, 0, PRESENCE, NULL, NULL, 5
+            미림(맛술), BASIC, ML, 0, PRESENCE, NULL, NULL, 13
             """)
-    @DisplayName("초기 재료 58종의 이름과 기준 정보 일치")
-    void 초기_재료_58종의_이름과_기준_정보_일치(
+    @DisplayName("등록된 재료 58종의 이름과 기준 정보 일치")
+    void 등록된_재료_58종의_이름과_기준_정보_일치(
             String name,
             IngredientCategory category,
             IngredientUnit unit,
             short decimalPlaces,
             IngredientManagementType managementType,
             IngredientStorageMethod storageMethod,
-            Integer storageDays
+            Integer storageDays,
+            short displayOrder
     ) {
-        Ingredient ingredient = ingredientRepository.findAllByOrderByIdAsc().stream()
+        Ingredient ingredient = ingredientRepository.findAllByOrderByCategoryAscDisplayOrderAsc().stream()
                 .filter(item -> item.getName().equals(name))
                 .findFirst()
                 .orElseThrow(() -> new AssertionError("등록되지 않은 재료: " + name));
@@ -135,16 +136,22 @@ class IngredientSeedTest {
         assertThat(ingredient.getManagementType()).isEqualTo(managementType);
         assertThat(ingredient.getStorageMethod()).isEqualTo(storageMethod);
         assertThat(ingredient.getStorageDays()).isEqualTo(storageDays);
+        assertThat(ingredient.getDisplayOrder()).isEqualTo(displayOrder);
     }
 
-    // 등록된 전체 재료의 누락과 추가 여부, 실제 ID 정렬 및 기본 재료의 null 응답 확인
+    // 등록된 재료의 확정 표시 순서와 전체 목록, 기본 재료의 null 응답 확인
     @Test
-    @DisplayName("초기 재료 58종의 목록 API 응답과 ID 정렬 및 null 유지")
-    void 초기_재료_58종의_목록_API_응답과_ID_정렬_및_null_유지() throws Exception {
-        List<Ingredient> ingredients = ingredientRepository.findAllByOrderByIdAsc();
+    @DisplayName("등록된 재료 58종의 목록 API 응답과 표시 순서 및 null 유지")
+    void 등록된_재료_58종의_목록_API_응답과_표시_순서_및_null_유지() throws Exception {
+        List<Ingredient> ingredients = ingredientRepository.findAllByOrderByCategoryAscDisplayOrderAsc();
         assertThat(ingredients).hasSize(58);
         assertThat(ingredients).extracting(Ingredient::getName).doesNotHaveDuplicates();
-        assertThat(ingredients).extracting(Ingredient::getId).doesNotHaveDuplicates().isSorted();
+        assertThat(ingredients).extracting(Ingredient::getId).doesNotHaveDuplicates();
+        assertThat(ingredients).extracting(ingredient -> ingredient.getCategory().name()).isSorted();
+        for (IngredientCategory category : IngredientCategory.values()) {
+            assertThat(ingredients).filteredOn(ingredient -> ingredient.getCategory() == category)
+                    .extracting(Ingredient::getDisplayOrder).doesNotHaveDuplicates().isSorted();
+        }
         assertThat(ingredients).filteredOn(ingredient -> ingredient.getManagementType() == IngredientManagementType.QUANTITY)
                 .hasSize(42);
         assertThat(ingredients).filteredOn(ingredient -> ingredient.getManagementType() == IngredientManagementType.PRESENCE)
