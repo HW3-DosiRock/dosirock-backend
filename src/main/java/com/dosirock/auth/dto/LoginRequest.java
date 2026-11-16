@@ -15,8 +15,8 @@ public record LoginRequest(
         @Size(max = 255, message = "이메일은 255자 이하여야 합니다.")
         String email,
 
-        // password: 가입 시 설정한 비밀번호 원문, 공백 제거와 대소문자 변환 미적용
-        @Schema(description = "가입 시 설정한 비밀번호", example = "Dosirock12!", format = "password")
+        // password: 현재 로그인 비밀번호 원문, 공백 제거와 대소문자 변환 미적용
+        @Schema(description = "현재 로그인 비밀번호", example = "Dosirock12!", format = "password")
         @NotBlank(message = "비밀번호를 입력해 주세요.")
         @Size(min = 8, max = 20, message = "비밀번호는 8자 이상 20자 이하여야 합니다.")
         String password

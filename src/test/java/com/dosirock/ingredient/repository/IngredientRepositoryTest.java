@@ -52,7 +52,7 @@ class IngredientRepositoryTest {
     void 수량_재료의_기준_정보_저장_및_조회(IngredientStorageMethod storageMethod) {
         Ingredient saved = ingredientRepository.saveAndFlush(new Ingredient(
                 "테스트재료" + UUID.randomUUID(), IngredientCategory.VEGETABLE, IngredientUnit.G,
-                (short) 0, IngredientManagementType.QUANTITY, storageMethod, 7
+                (short) 0, IngredientManagementType.QUANTITY, storageMethod, 7, (short) 1
         ));
 
         entityManager.clear();
@@ -66,6 +66,7 @@ class IngredientRepositoryTest {
         assertThat(found.getManagementType()).isEqualTo(IngredientManagementType.QUANTITY);
         assertThat(found.getStorageMethod()).isEqualTo(storageMethod);
         assertThat(found.getStorageDays()).isEqualTo(7);
+        assertThat(found.getDisplayOrder()).isEqualTo((short) 1);
     }
 
     // 모든 분류 코드의 DB 저장과 Enum 복원 확인
@@ -77,7 +78,7 @@ class IngredientRepositoryTest {
         Ingredient saved = ingredientRepository.saveAndFlush(new Ingredient(
                 "테스트재료" + UUID.randomUUID(), category, IngredientUnit.G, (short) 0,
                 basic ? IngredientManagementType.PRESENCE : IngredientManagementType.QUANTITY,
-                basic ? null : IngredientStorageMethod.REFRIGERATED, basic ? null : 7
+                basic ? null : IngredientStorageMethod.REFRIGERATED, basic ? null : 7, (short) 1
         ));
 
         entityManager.clear();
@@ -93,7 +94,7 @@ class IngredientRepositoryTest {
     void 계산_단위_코드_저장과_공통_표기_유지(IngredientUnit unit, String symbol) {
         Ingredient saved = ingredientRepository.saveAndFlush(new Ingredient(
                 "테스트재료" + UUID.randomUUID(), IngredientCategory.OTHER, unit, (short) 0,
-                IngredientManagementType.QUANTITY, IngredientStorageMethod.REFRIGERATED, 7
+                IngredientManagementType.QUANTITY, IngredientStorageMethod.REFRIGERATED, 7, (short) 1
         ));
 
         entityManager.clear();
@@ -136,7 +137,7 @@ class IngredientRepositoryTest {
                         decimalPlaces,
                         IngredientManagementType.QUANTITY,
                         IngredientStorageMethod.REFRIGERATED,
-                        7
+                        7, (short) 1
                 )
         );
 
@@ -147,24 +148,24 @@ class IngredientRepositoryTest {
                 .isEqualTo(decimalPlaces);
     }
 
-    // 이름 순서나 고정 ID 대신 실제 생성된 ID를 기준으로 전체 목록 정렬 확인
+    // 생성된 ID 순서와 다른 화면 표시 순서의 전체 목록 조회 확인
     @Test
-    @DisplayName("재료 전체 목록의 ID 오름차순 조회")
-    void 재료_전체_목록의_ID_오름차순_조회() {
-        Ingredient first = ingredientRepository.saveAndFlush(수량_재료("호박"));
-        Ingredient second = ingredientRepository.saveAndFlush(수량_재료("감자"));
+    @DisplayName("재료 전체 목록의 표시 순서 오름차순 조회")
+    void 재료_전체_목록의_표시_순서_오름차순_조회() {
+        Ingredient first = ingredientRepository.saveAndFlush(수량_재료("호박", (short) 2));
+        Ingredient second = ingredientRepository.saveAndFlush(수량_재료("감자", (short) 1));
         entityManager.clear();
 
-        List<Ingredient> found = ingredientRepository.findAllByOrderByIdAsc();
+        List<Ingredient> found = ingredientRepository.findAllByOrderByCategoryAscDisplayOrderAsc();
 
-        assertThat(found).extracting(Ingredient::getId).containsExactly(first.getId(), second.getId());
+        assertThat(found).extracting(Ingredient::getId).containsExactly(second.getId(), first.getId());
     }
 
     // 등록된 재료가 없는 경우 빈 목록 반환 확인
     @Test
     @DisplayName("등록된 재료가 없는 경우 빈 목록 조회")
     void 등록된_재료가_없는_경우_빈_목록_조회() {
-        assertThat(ingredientRepository.findAllByOrderByIdAsc()).isEmpty();
+        assertThat(ingredientRepository.findAllByOrderByCategoryAscDisplayOrderAsc()).isEmpty();
     }
 
     // 같은 재료 이름의 두 번째 저장 거부 확인
@@ -172,23 +173,66 @@ class IngredientRepositoryTest {
     @DisplayName("중복 재료 이름 저장 거부")
     void 중복_재료_이름_저장_거부() {
         String name = "테스트재료" + UUID.randomUUID();
-        ingredientRepository.saveAndFlush(수량_재료(name));
+        ingredientRepository.saveAndFlush(수량_재료(name, (short) 1));
 
         DataIntegrityViolationException exception = assertThrows(
                 DataIntegrityViolationException.class,
-                () -> ingredientRepository.saveAndFlush(수량_재료(name))
+                () -> ingredientRepository.saveAndFlush(수량_재료(name, (short) 2))
         );
 
         // 제약 위반 이후 같은 트랜잭션의 추가 DB 작업 없이 예외만 확인
         assertThat(exception.getMostSpecificCause().getMessage()).contains("uq_ingredients_name");
     }
 
+    // 같은 카테고리에서 같은 표시 위치를 사용하는 재료의 저장 거부 확인
+    @Test
+    @DisplayName("같은 카테고리의 중복 표시 순서 저장 거부")
+    void 같은_카테고리의_중복_표시_순서_저장_거부() {
+        ingredientRepository.saveAndFlush(수량_재료("양파", (short) 1));
+
+        DataIntegrityViolationException exception = assertThrows(
+                DataIntegrityViolationException.class,
+                () -> ingredientRepository.saveAndFlush(수량_재료("감자", (short) 1))
+        );
+
+        assertThat(exception.getMostSpecificCause().getMessage()).contains("uq_ingredients_category_display_order");
+    }
+
+    // 다른 카테고리의 같은 표시 순서 허용과 카테고리 코드 우선 정렬 확인
+    @Test
+    @DisplayName("다른 카테고리의 동일 표시 순서 저장과 목록 정렬")
+    void 다른_카테고리의_동일_표시_순서_저장과_목록_정렬() {
+        Ingredient vegetable = ingredientRepository.saveAndFlush(수량_재료("양파", (short) 1));
+        Ingredient basic = ingredientRepository.saveAndFlush(기본_재료());
+        entityManager.clear();
+
+        List<Ingredient> found = ingredientRepository.findAllByOrderByCategoryAscDisplayOrderAsc();
+
+        assertThat(found).extracting(Ingredient::getId).containsExactly(basic.getId(), vegetable.getId());
+        assertThat(found).extracting(Ingredient::getDisplayOrder).containsExactly((short) 1, (short) 1);
+    }
+
+    // 표시 순서로 사용할 수 없는 0과 음수의 저장 거부 확인
+    @ParameterizedTest
+    @ValueSource(shorts = {0, -1})
+    @DisplayName("양수가 아닌 표시 순서 저장 거부")
+    void 양수가_아닌_표시_순서_저장_거부(short displayOrder) {
+        Ingredient invalid = 수량_재료("테스트재료" + UUID.randomUUID(), displayOrder);
+
+        DataIntegrityViolationException exception = assertThrows(
+                DataIntegrityViolationException.class,
+                () -> ingredientRepository.saveAndFlush(invalid)
+        );
+
+        assertThat(exception.getMostSpecificCause().getMessage()).contains("chk_ingredients_display_order");
+    }
+
     // Java 타입 검사를 거치지 않는 직접 변경으로 DB의 필수값 제약 확인
     @ParameterizedTest
-    @ValueSource(strings = {"name", "category", "unit", "decimal_places", "management_type"})
+    @ValueSource(strings = {"name", "category", "unit", "decimal_places", "management_type", "display_order"})
     @DisplayName("필수 재료 정보의 null 저장 거부")
     void 필수_재료_정보의_null_저장_거부(String column) {
-        Ingredient saved = ingredientRepository.saveAndFlush(수량_재료("테스트재료" + UUID.randomUUID()));
+        Ingredient saved = ingredientRepository.saveAndFlush(수량_재료("테스트재료" + UUID.randomUUID(), (short) 1));
 
         DataIntegrityViolationException exception = assertThrows(
                 DataIntegrityViolationException.class,
@@ -208,7 +252,7 @@ class IngredientRepositoryTest {
     })
     @DisplayName("정의되지 않은 재료 코드의 저장 거부")
     void 정의되지_않은_재료_코드의_저장_거부(String column, String constraint) {
-        Ingredient saved = ingredientRepository.saveAndFlush(수량_재료("테스트재료" + UUID.randomUUID()));
+        Ingredient saved = ingredientRepository.saveAndFlush(수량_재료("테스트재료" + UUID.randomUUID(), (short) 1));
 
         DataIntegrityViolationException exception = assertThrows(
                 DataIntegrityViolationException.class,
@@ -229,7 +273,7 @@ class IngredientRepositoryTest {
     void 허용되지_않은_수량_정밀도_저장_거부(short decimalPlaces) {
         Ingredient invalid = new Ingredient(
                 "테스트재료" + UUID.randomUUID(), IngredientCategory.VEGETABLE, IngredientUnit.G,
-                decimalPlaces, IngredientManagementType.QUANTITY, IngredientStorageMethod.REFRIGERATED, 7
+                decimalPlaces, IngredientManagementType.QUANTITY, IngredientStorageMethod.REFRIGERATED, 7, (short) 1
         );
 
         DataIntegrityViolationException exception = assertThrows(
@@ -249,7 +293,7 @@ class IngredientRepositoryTest {
     ) {
         Ingredient invalid = new Ingredient(
                 "테스트재료" + UUID.randomUUID(), category, IngredientUnit.G, (short) 0,
-                managementType, storageMethod, storageDays
+                managementType, storageMethod, storageDays, (short) 1
         );
 
         DataIntegrityViolationException exception = assertThrows(
@@ -265,7 +309,7 @@ class IngredientRepositoryTest {
     void 기본_재료의_소수점_정밀도_저장_거부() {
         Ingredient invalid = new Ingredient(
                 "테스트재료" + UUID.randomUUID(), IngredientCategory.BASIC, IngredientUnit.ML,
-                (short) 1, IngredientManagementType.PRESENCE, null, null
+                (short) 1, IngredientManagementType.PRESENCE, null, null, (short) 1
         );
 
         DataIntegrityViolationException exception = assertThrows(
@@ -282,7 +326,7 @@ class IngredientRepositoryTest {
     void 수량_재료의_잘못된_보관_기준_저장_거부(IngredientStorageMethod storageMethod, Integer storageDays) {
         Ingredient invalid = new Ingredient(
                 "테스트재료" + UUID.randomUUID(), IngredientCategory.VEGETABLE, IngredientUnit.G,
-                (short) 0, IngredientManagementType.QUANTITY, storageMethod, storageDays
+                (short) 0, IngredientManagementType.QUANTITY, storageMethod, storageDays, (short) 1
         );
 
         DataIntegrityViolationException exception = assertThrows(
@@ -299,7 +343,7 @@ class IngredientRepositoryTest {
     void 기본_재료의_보관_정보_저장_거부(IngredientStorageMethod storageMethod, Integer storageDays) {
         Ingredient invalid = new Ingredient(
                 "테스트재료" + UUID.randomUUID(), IngredientCategory.BASIC, IngredientUnit.ML,
-                (short) 0, IngredientManagementType.PRESENCE, storageMethod, storageDays
+                (short) 0, IngredientManagementType.PRESENCE, storageMethod, storageDays, (short) 1
         );
 
         DataIntegrityViolationException exception = assertThrows(
@@ -310,10 +354,10 @@ class IngredientRepositoryTest {
     }
 
     // Repository 검증용 수량 관리 재료 생성
-    private Ingredient 수량_재료(String name) {
+    private Ingredient 수량_재료(String name, short displayOrder) {
         return new Ingredient(
                 name, IngredientCategory.VEGETABLE, IngredientUnit.G, (short) 0,
-                IngredientManagementType.QUANTITY, IngredientStorageMethod.REFRIGERATED, 7
+                IngredientManagementType.QUANTITY, IngredientStorageMethod.REFRIGERATED, 7, displayOrder
         );
     }
 
@@ -321,7 +365,7 @@ class IngredientRepositoryTest {
     private Ingredient 기본_재료() {
         return new Ingredient(
                 "테스트재료" + UUID.randomUUID(), IngredientCategory.BASIC, IngredientUnit.ML,
-                (short) 0, IngredientManagementType.PRESENCE, null, null
+                (short) 0, IngredientManagementType.PRESENCE, null, null, (short) 1
         );
     }
 }
