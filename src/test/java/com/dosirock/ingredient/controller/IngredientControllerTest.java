@@ -74,7 +74,7 @@ class IngredientControllerTest {
         accessToken = authService.login(new LoginRequest(user.getEmail(), password)).accessToken();
     }
 
-    // 실제 생성된 ID 순서와 응답 필드, 단위 표기 및 기본 재료의 null 필드 유지 확인
+    // 실제 생성된 ID 순서와 응답 필드, 냉동 보관 및 기본 재료의 null 필드 유지 확인
     @Test
     @DisplayName("재료 목록의 ID 정렬과 필드 및 전체 개수 응답")
     void 재료_목록의_ID_정렬과_필드_및_전체_개수_응답() throws Exception {
@@ -89,11 +89,19 @@ class IngredientControllerTest {
                         "storageMethod":"ROOM_TEMPERATURE","storageDays":14},
                         {"id":%d,"name":"배추","category":"VEGETABLE","unit":"개",
                         "decimalPlaces":1,"managementType":"QUANTITY",
-                        "storageMethod":"REFRIGERATED","storageDays":7},
+                        "storageMethod":"REFRIGERATED","storageDays":5},
+                        {"id":%d,"name":"맛김","category":"SEAFOOD","unit":"g",
+                        "decimalPlaces":0,"managementType":"QUANTITY",
+                        "storageMethod":"FROZEN","storageDays":30},
+                        {"id":%d,"name":"마른멸치","category":"BASIC","unit":"g",
+                        "decimalPlaces":0,"managementType":"PRESENCE",
+                        "storageMethod":null,"storageDays":null},
                         {"id":%d,"name":"간장","category":"BASIC","unit":"ml",
                         "decimalPlaces":0,"managementType":"PRESENCE",
-                        "storageMethod":null,"storageDays":null}],"totalCount":3},"error":null}
-                        """.formatted(ingredients.get(0).getId(), ingredients.get(1).getId(), ingredients.get(2).getId()),
+                        "storageMethod":null,"storageDays":null}],"totalCount":5},"error":null}
+                        """.formatted(
+                                ingredients.get(0).getId(), ingredients.get(1).getId(),
+                                ingredients.get(2).getId(), ingredients.get(3).getId(), ingredients.get(4).getId()),
                         JsonCompareMode.STRICT));
     }
 
@@ -192,7 +200,8 @@ class IngredientControllerTest {
                 .toString()).isEqualTo("[\"QUANTITY\",\"PRESENCE\"]");
         JsonNode storageMethod = properties.path("storageMethod");
         assertThat(storageMethod.path("type").toString()).contains("\"string\"", "\"null\"");
-        assertThat(storageMethod.path("enum").toString()).contains("\"ROOM_TEMPERATURE\"", "\"REFRIGERATED\"");
+        assertThat(storageMethod.path("enum").toString())
+                .contains("\"ROOM_TEMPERATURE\"", "\"REFRIGERATED\"", "\"FROZEN\"");
         boolean nullMethodAllowed = false;
         for (JsonNode value : storageMethod.path("enum")) {
             nullMethodAllowed |= value.isNull();
@@ -217,14 +226,15 @@ class IngredientControllerTest {
         assertThat(normalExample
                 .path("data")
                 .path("totalCount")
-                .asInt()).isEqualTo(3);
+                .asInt()).isEqualTo(5);
         String actualResponse = mockMvc.perform(get(PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
         JsonNode actualItems = objectMapper.readTree(actualResponse)
                 .path("data")
                 .path("items");
+        assertThat(actualItems.size()).isEqualTo(5);
         // 자동 생성 ID를 제외한 예시와 실제 응답의 항목 값 비교
-        for (int index = 0; index < 3; index++) {
+        for (int index = 0; index < actualItems.size(); index++) {
             JsonNode exampleItem = normalExample
                     .path("data")
                     .path("items")
@@ -253,13 +263,17 @@ class IngredientControllerTest {
                 .isEqualTo("AUTH_ACCESS_TOKEN_INVALID");
     }
 
-    // 수량 재료와 기본 재료의 응답 및 단위 3종 확인용 데이터 저장
+    // 실온, 냉장, 냉동과 기본 재료의 null 응답 및 단위 3종 확인용 데이터 저장
     private List<Ingredient> 재료_목록_저장() {
         List<Ingredient> ingredients = ingredientRepository.saveAllAndFlush(List.of(
                 new Ingredient("양파", IngredientCategory.VEGETABLE, IngredientUnit.G, (short) 0,
                         IngredientManagementType.QUANTITY, IngredientStorageMethod.ROOM_TEMPERATURE, 14),
                 new Ingredient("배추", IngredientCategory.VEGETABLE, IngredientUnit.PIECE, (short) 1,
-                        IngredientManagementType.QUANTITY, IngredientStorageMethod.REFRIGERATED, 7),
+                        IngredientManagementType.QUANTITY, IngredientStorageMethod.REFRIGERATED, 5),
+                new Ingredient("맛김", IngredientCategory.SEAFOOD, IngredientUnit.G, (short) 0,
+                        IngredientManagementType.QUANTITY, IngredientStorageMethod.FROZEN, 30),
+                new Ingredient("마른멸치", IngredientCategory.BASIC, IngredientUnit.G, (short) 0,
+                        IngredientManagementType.PRESENCE, null, null),
                 new Ingredient("간장", IngredientCategory.BASIC, IngredientUnit.ML, (short) 0,
                         IngredientManagementType.PRESENCE, null, null)
         ));

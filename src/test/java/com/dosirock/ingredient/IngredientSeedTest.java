@@ -58,15 +58,15 @@ class IngredientSeedTest {
             양파, VEGETABLE, G, 0, QUANTITY, ROOM_TEMPERATURE, 14
             당근, VEGETABLE, G, 0, QUANTITY, REFRIGERATED, 14
             애호박, VEGETABLE, PIECE, 1, QUANTITY, REFRIGERATED, 5
-            배추, VEGETABLE, PIECE, 1, QUANTITY, REFRIGERATED, 7
+            배추, VEGETABLE, PIECE, 1, QUANTITY, REFRIGERATED, 5
             대파, VEGETABLE, G, 0, QUANTITY, REFRIGERATED, 7
             고구마, VEGETABLE, G, 0, QUANTITY, ROOM_TEMPERATURE, 14
             감자, VEGETABLE, G, 0, QUANTITY, ROOM_TEMPERATURE, 14
             양배추, VEGETABLE, PIECE, 1, QUANTITY, REFRIGERATED, 14
             시금치, VEGETABLE, G, 0, QUANTITY, REFRIGERATED, 3
-            상추, VEGETABLE, G, 0, QUANTITY, REFRIGERATED, 4
+            상추, VEGETABLE, G, 0, QUANTITY, REFRIGERATED, 3
             오이, VEGETABLE, PIECE, 1, QUANTITY, REFRIGERATED, 7
-            토마토, VEGETABLE, G, 0, QUANTITY, REFRIGERATED, 7
+            토마토, VEGETABLE, G, 0, QUANTITY, REFRIGERATED, 5
             무, VEGETABLE, PIECE, 1, QUANTITY, REFRIGERATED, 14
             오이맛고추, VEGETABLE, G, 0, QUANTITY, REFRIGERATED, 7
             꽈리고추, VEGETABLE, G, 0, QUANTITY, REFRIGERATED, 7
@@ -74,9 +74,9 @@ class IngredientSeedTest {
             쪽파, VEGETABLE, G, 0, QUANTITY, REFRIGERATED, 5
             가지, VEGETABLE, PIECE, 1, QUANTITY, REFRIGERATED, 5
             미나리, VEGETABLE, G, 0, QUANTITY, REFRIGERATED, 4
-            깻잎, VEGETABLE, G, 0, QUANTITY, REFRIGERATED, 5
+            깻잎, VEGETABLE, G, 0, QUANTITY, REFRIGERATED, 3
             부추, VEGETABLE, G, 0, QUANTITY, REFRIGERATED, 4
-            마늘, VEGETABLE, G, 0, QUANTITY, REFRIGERATED, 14
+            마늘, VEGETABLE, G, 0, QUANTITY, REFRIGERATED, 7
             양상추, VEGETABLE, G, 0, QUANTITY, REFRIGERATED, 7
             콩나물, VEGETABLE, G, 0, QUANTITY, REFRIGERATED, 3
             팽이버섯, MUSHROOM, G, 0, QUANTITY, REFRIGERATED, 5
@@ -90,14 +90,14 @@ class IngredientSeedTest {
             삼겹살, MEAT, G, 0, QUANTITY, REFRIGERATED, 2
             삼겹살(수입), MEAT, G, 0, QUANTITY, REFRIGERATED, 2
             닭고기, MEAT, G, 0, QUANTITY, REFRIGERATED, 2
-            마른멸치, SEAFOOD, G, 0, QUANTITY, REFRIGERATED, 30
-            북어, SEAFOOD, G, 0, QUANTITY, REFRIGERATED, 30
+            마른멸치, BASIC, G, 0, PRESENCE, NULL, NULL
+            북어, SEAFOOD, G, 0, QUANTITY, FROZEN, 180
             마른미역, SEAFOOD, G, 0, QUANTITY, ROOM_TEMPERATURE, 60
             달걀, OTHER, PIECE, 0, QUANTITY, REFRIGERATED, 21
             두부, OTHER, G, 0, QUANTITY, REFRIGERATED, 4
-            우유, OTHER, ML, 0, QUANTITY, REFRIGERATED, 5
+            우유, OTHER, ML, 0, QUANTITY, REFRIGERATED, 3
             김치, OTHER, G, 0, QUANTITY, REFRIGERATED, 30
-            맛김, OTHER, G, 0, QUANTITY, ROOM_TEMPERATURE, 60
+            맛김, SEAFOOD, G, 0, QUANTITY, FROZEN, 30
             다진 마늘, BASIC, G, 0, PRESENCE, NULL, NULL
             소금, BASIC, G, 0, PRESENCE, NULL, NULL
             고추장, BASIC, G, 0, PRESENCE, NULL, NULL
@@ -145,6 +145,10 @@ class IngredientSeedTest {
         assertThat(ingredients).hasSize(58);
         assertThat(ingredients).extracting(Ingredient::getName).doesNotHaveDuplicates();
         assertThat(ingredients).extracting(Ingredient::getId).doesNotHaveDuplicates().isSorted();
+        assertThat(ingredients).filteredOn(ingredient -> ingredient.getManagementType() == IngredientManagementType.QUANTITY)
+                .hasSize(42);
+        assertThat(ingredients).filteredOn(ingredient -> ingredient.getManagementType() == IngredientManagementType.PRESENCE)
+                .hasSize(16);
 
         String password = "Dosirock12!";
         User user = userRepository.saveAndFlush(new User(

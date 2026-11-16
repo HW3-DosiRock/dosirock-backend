@@ -30,7 +30,7 @@ public record IngredientResponse(
         IngredientManagementType managementType,
 
         @Schema(
-                description = "권장 사용일 안내용 고정 보관 방법, 기본 재료는 null",
+                description = "권장 사용일 안내용 고정 보관 방법(실온, 냉장, 냉동), 기본 재료는 null",
                 types = {"string", "null"},
                 example = "ROOM_TEMPERATURE"
         )

@@ -4,5 +4,6 @@ package com.dosirock.ingredient.domain;
 // 재료별 고정값이며 사용자 선택 및 변경 기능 없음
 public enum IngredientStorageMethod {
     ROOM_TEMPERATURE, // 실온
-    REFRIGERATED      // 냉장
+    REFRIGERATED,     // 냉장
+    FROZEN            // 냉동
 }
