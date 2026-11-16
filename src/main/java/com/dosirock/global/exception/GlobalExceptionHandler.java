@@ -57,10 +57,13 @@ public class GlobalExceptionHandler {
                 e.getDetails()
         );
 
-        // 로그인 실패 등 401 응답의 기본 Bearer 인증 헤더 유지
+        // 제출한 Access 토큰의 세션 오류와 로그인 및 재발급 실패의 인증 헤더 구분
         HttpHeaders headers = new HttpHeaders();
         if (errorCode.getStatus() == HttpStatus.UNAUTHORIZED) {
-            headers.set(HttpHeaders.WWW_AUTHENTICATE, SecurityExceptionHandler.BEARER_CHALLENGE);
+            String challenge = errorCode == ErrorCode.AUTH_ACCESS_TOKEN_INVALID
+                    ? SecurityExceptionHandler.INVALID_TOKEN_CHALLENGE
+                    : SecurityExceptionHandler.BEARER_CHALLENGE;
+            headers.set(HttpHeaders.WWW_AUTHENTICATE, challenge);
         }
 
         // 매개변수 3개의 toResponse() 호출

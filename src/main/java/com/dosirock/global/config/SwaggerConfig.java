@@ -1,6 +1,7 @@
 package com.dosirock.global.config;
 
 import com.dosirock.auth.dto.EmailVerificationConfirmResponse;
+import com.dosirock.ingredient.dto.IngredientResponse;
 import io.swagger.v3.oas.annotations.enums.SecuritySchemeType;
 import io.swagger.v3.oas.annotations.security.SecurityScheme;
 import io.swagger.v3.oas.models.media.Schema;
@@ -12,7 +13,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 
-// Swagger Bearer 인증 방식과 목적별 인증 확인 응답 스키마 구성
+// Swagger Bearer 인증 방식과 응답 스키마 및 태그 순서 구성
 @SecurityScheme(
         name = "bearerAuth", // API의 @SecurityRequirement에서 참조할 인증 방식 이름
         type = SecuritySchemeType.HTTP,
@@ -25,7 +26,7 @@ public class SwaggerConfig {
 
     // Swagger UI의 태그 노출 순서 커스텀: 유저 플로우 순서로 두고 운영용은 뒤에 배치
     private static final List<String> TAG_ORDER = List.of(
-            "이메일 인증", "회원가입", "로그인/로그아웃", "비밀번호 재설정", "헬스 체크"
+            "이메일 인증", "회원가입", "로그인/로그아웃", "비밀번호 재설정", "마이페이지", "재료", "헬스 체크"
     );
 
     // Controller의 @Tag 선언 순서 대신 위에서 커스텀한 순서로 문서 노출
@@ -50,6 +51,19 @@ public class SwaggerConfig {
             if (schema != null) {
                 // OpenAPI 3.1 버전에서는 nullable 대신 object와 null 타입을 함께 지정, data가 객체 또는 null일 수 있다고 표시
                 schema.setTypes(Set.of("object", "null"));
+            }
+        };
+    }
+
+    // 기본 재료의 null 응답을 허용하도록 보관 방법의 Enum 허용값에도 null 명시
+    @Bean
+    public OpenApiCustomizer ingredientStorageMethodSchema() {
+        return openApi -> {
+            Schema<?> schema = openApi.getComponents().getSchemas()
+                    .get(IngredientResponse.class.getSimpleName());
+            if (schema != null) {
+                Schema<?> storageMethod = schema.getProperties().get("storageMethod");
+                storageMethod.addEnumItemObject(null);
             }
         };
     }
