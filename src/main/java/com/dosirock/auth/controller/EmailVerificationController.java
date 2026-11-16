@@ -52,7 +52,7 @@ public class EmailVerificationController {
             """)
     @ApiResponse(
             responseCode = "200",
-            description = "인증 코드 발송 요청 처리 완료, 재설정은 발송 생략 시에도 같은 응답",
+            description = "인증 코드 발송 요청 처리 완료",
             useReturnTypeSchema = true,
             content = @Content(
                     mediaType = MediaType.APPLICATION_JSON_VALUE,
@@ -126,7 +126,7 @@ public class EmailVerificationController {
             """)
     @ApiResponse(
             responseCode = "200",
-            description = "이메일 인증 완료, SIGNUP은 회원가입 토큰 포함, PASSWORD_RESET은 data: null",
+            description = "이메일 인증 코드 확인 완료",
             useReturnTypeSchema = true,
             content = @Content(
                     mediaType = MediaType.APPLICATION_JSON_VALUE,
