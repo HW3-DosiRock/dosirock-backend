@@ -49,7 +49,7 @@ public class AuthService {
     private final RefreshTokenRepository refreshTokenRepository;
     // 사용자와 세션 식별자를 포함한 Access JWT 발급
     private final JwtTokenProvider jwtTokenProvider;
-    // Refresh 토큰 발급과 세션 만료 시각 계산용 시계
+    // Refresh 토큰 발급과 세션 만료 시각 계산용 Clock
     private final Clock clock;
 
     // 이메일과 비밀번호 인증 후 새 로그인 세션 생성 및 Access 토큰과 Refresh 토큰 발급

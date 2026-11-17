@@ -28,7 +28,7 @@ public class UserService {
     private final RefreshTokenRepository refreshTokenRepository;
     // 현재 비밀번호 확인과 새 비밀번호의 BCrypt 해시 생성
     private final PasswordEncoder passwordEncoder;
-    // 사용자 행 락 획득 후 세션 만료 판정에 사용할 현재 시각
+    // 사용자 행 락 획득 후 세션 만료 판정용 Clock
     private final Clock clock;
 
     // 인증 정보의 사용자 ID에 해당하는 내 정보 조회
