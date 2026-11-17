@@ -27,7 +27,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-// 실제 PostgreSQL의 가격 매핑, 출처별 조건과 중복 및 삭제 제약 검증
+// 실제 PostgreSQL의 가격 매핑 저장과 조회, 출처별 조건과 중복 및 삭제 제약 검증
 @SpringBootTest
 @Transactional // 테스트 재료와 매핑만 롤백하고 기존 초기 데이터 유지
 class PriceMappingRepositoryTest {
@@ -75,7 +75,16 @@ class PriceMappingRepositoryTest {
     @DisplayName("aT 품종 제한 없는 매핑의 저장")
     void aT_품종_제한_없는_매핑의_저장() {
         PriceMapping saved = priceMappingRepository.saveAndFlush(new PriceMapping(
-                재료(), PriceSource.AT, "02", "200", "242", null, "01", null, null, null
+                재료(),
+                PriceSource.AT,
+                "02",
+                "200",
+                "242",
+                null,
+                "01",
+                null,
+                null,
+                null
         ));
         entityManager.clear();
 
@@ -201,15 +210,127 @@ class PriceMappingRepositoryTest {
         Ingredient ingredient = 재료();
 
         assertThrows(IllegalArgumentException.class, () -> new PriceMapping(
-                null, PriceSource.REFERENCE_CSV, null, null, null, null, null, null, null, null));
+                null,
+                PriceSource.REFERENCE_CSV,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null
+        ));
         assertThrows(IllegalArgumentException.class, () -> new PriceMapping(
-                ingredient, null, null, null, null, null, null, null, null, null));
+                ingredient,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null
+        ));
         assertThrows(IllegalArgumentException.class, () -> new PriceMapping(
-                ingredient, PriceSource.AT, "02", "200", " ", null, "01", null, null, null));
+                ingredient,
+                PriceSource.AT,
+                "02",
+                "200",
+                " ",
+                null,
+                "01",
+                null,
+                null,
+                null
+        ));
         assertThrows(IllegalArgumentException.class, () -> new PriceMapping(
-                ingredient, PriceSource.KAPE, "02", null, null, null, null, "01", "001", "테스트구분"));
+                ingredient,
+                PriceSource.KAPE,
+                "02",
+                null,
+                null,
+                null,
+                null,
+                "01",
+                "001",
+                "테스트구분"
+        ));
         assertThrows(IllegalArgumentException.class, () -> new PriceMapping(
-                ingredient, PriceSource.REFERENCE_SURVEY, null, null, "001", null, null, null, null, null));
+                ingredient,
+                PriceSource.REFERENCE_SURVEY,
+                null,
+                null,
+                "001",
+                null,
+                null,
+                null,
+                null,
+                null
+        ));
+    }
+
+    // 재료 ID에 해당하는 대표 매핑만 조회하는지 확인
+    @Test
+    @DisplayName("재료별 대표 가격 매핑 조회")
+    void 재료별_대표_가격_매핑_조회() {
+        Ingredient ingredient = 재료();
+        PriceMapping expected = priceMappingRepository.saveAndFlush(매핑(ingredient, PriceSource.AT));
+        priceMappingRepository.saveAndFlush(매핑(재료(), PriceSource.KAPE));
+        entityManager.clear();
+
+        PriceMapping found = priceMappingRepository.findByIngredientId(ingredient.getId())
+                .orElseThrow();
+
+        assertThat(found.getId()).isEqualTo(expected.getId());
+    }
+
+    // 하나의 출처를 지정해 해당 출처의 모든 매핑만 반환하는지 확인
+    @ParameterizedTest
+    @EnumSource(PriceSource.class)
+    @DisplayName("단일 출처의 가격 매핑 목록 조회")
+    void 단일_출처의_가격_매핑_목록_조회(PriceSource source) {
+        PriceMapping first = priceMappingRepository.saveAndFlush(매핑(재료(), source));
+        PriceMapping second = priceMappingRepository.saveAndFlush(매핑(재료(), source));
+        for (PriceSource other : PriceSource.values()) {
+            if (other != source) {
+                priceMappingRepository.saveAndFlush(매핑(재료(), other));
+            }
+        }
+        entityManager.clear();
+
+        assertThat(priceMappingRepository.findAllBySourceIn(List.of(source)))
+                .allMatch(mapping -> mapping.getSource() == source)
+                .extracting(PriceMapping::getId)
+                .contains(first.getId(), second.getId());
+    }
+
+    // 외부 수집 출처 AT와 KAPE만 조회하고 서버 등록 기준가격은 제외하는지 확인
+    @Test
+    @DisplayName("외부 수집 대상의 가격 매핑 조회")
+    void 외부_수집_대상의_가격_매핑_조회() {
+        PriceMapping at = priceMappingRepository.saveAndFlush(매핑(재료(), PriceSource.AT));
+        PriceMapping kape = priceMappingRepository.saveAndFlush(매핑(재료(), PriceSource.KAPE));
+        PriceMapping csv = priceMappingRepository.saveAndFlush(매핑(재료(), PriceSource.REFERENCE_CSV));
+        PriceMapping survey = priceMappingRepository.saveAndFlush(매핑(재료(), PriceSource.REFERENCE_SURVEY));
+        entityManager.clear();
+
+        assertThat(priceMappingRepository.findAllBySourceIn(List.of(PriceSource.AT, PriceSource.KAPE)))
+                .extracting(PriceMapping::getId)
+                .contains(at.getId(), kape.getId())
+                .doesNotContain(csv.getId(), survey.getId());
+    }
+
+    // 다른 재료의 매핑이 있어도 매핑이 없는 재료에는 빈 결과를 반환하는지 확인
+    @Test
+    @DisplayName("가격 매핑 조회 대상 부재의 빈 결과")
+    void 가격_매핑_조회_대상_부재의_빈_결과() {
+        Ingredient withoutMapping = 재료();
+        priceMappingRepository.saveAndFlush(매핑(재료(), PriceSource.AT));
+        entityManager.clear();
+
+        assertThat(priceMappingRepository.findByIngredientId(withoutMapping.getId())).isEmpty();
     }
 
     // 기존 58종의 이름과 카테고리 내 순서를 건드리지 않는 테스트 재료 생성
@@ -224,10 +345,43 @@ class PriceMappingRepositoryTest {
     // 실제 초기 데이터와 구분되는 출처별 테스트 조회 조건 구성
     private PriceMapping 매핑(Ingredient ingredient, PriceSource source) {
         return switch (source) {
-            case AT -> new PriceMapping(ingredient, source, "02", "200", "242", "04", "01", null, null, null);
-            case KAPE -> new PriceMapping(ingredient, source, null, null, null, null, null, "01", "001", "테스트구분");
+            case AT -> new PriceMapping(
+                    ingredient,
+                    source,
+                    "02",
+                    "200",
+                    "242",
+                    "04",
+                    "01",
+                    null,
+                    null,
+                    null
+            );
+            case KAPE -> new PriceMapping(
+                    ingredient,
+                    source,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    "01",
+                    "001",
+                    "테스트구분"
+            );
             case REFERENCE_CSV, REFERENCE_SURVEY ->
-                    new PriceMapping(ingredient, source, null, null, null, null, null, null, null, null);
+                    new PriceMapping(
+                            ingredient,
+                            source,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null
+                    );
         };
     }
 }

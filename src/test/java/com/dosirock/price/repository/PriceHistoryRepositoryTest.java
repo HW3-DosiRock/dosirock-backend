@@ -26,12 +26,13 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-// 실제 PostgreSQL의 가격 원본 보존, 이력 갱신과 단위 및 저장 제약 검증
+// 실제 PostgreSQL의 가격 이력 조회와 원본 보존, 갱신과 단위 및 저장 제약 검증
 @SpringBootTest
 @Transactional
 class PriceHistoryRepositoryTest {
@@ -492,6 +493,92 @@ class PriceHistoryRepositoryTest {
         assertThat(exception.getMostSpecificCause().getMessage()).contains("fk_price_histories_mapping");
     }
 
+    // ID와 수집 시각이 더 큰 과거 자료 및 다른 매핑을 제외하고 최신 조사일 선택 확인
+    @Test
+    @DisplayName("매핑별 최신 조사일의 가격 이력 조회")
+    void 매핑별_최신_조사일의_가격_이력_조회() {
+        PriceMapping mapping = 매핑(IngredientUnit.G, PriceSource.AT);
+        PriceHistory expected = priceHistoryRepository.saveAndFlush(
+                이력(mapping, SURVEY_DATE.plusDays(1)));
+        priceHistoryRepository.saveAndFlush(
+                이력(mapping, SURVEY_DATE, QUANTITY, FETCHED_AT.plusSeconds(60)));
+        priceHistoryRepository.saveAndFlush(
+                이력(매핑(IngredientUnit.G, PriceSource.KAPE), SURVEY_DATE.plusDays(2)));
+        entityManager.clear();
+
+        PriceHistory found = priceHistoryRepository.findFirstByMappingIdOrderBySurveyDateDesc(mapping.getId())
+                .orElseThrow();
+
+        assertThat(found.getId()).isEqualTo(expected.getId());
+        assertThat(found.getSurveyDate()).isEqualTo(SURVEY_DATE.plusDays(1));
+    }
+
+    // 매핑과 지정 조사일이 정확히 일치하는 이력만 조회하고 인접 날짜로 대체하지 않는지 확인
+    @Test
+    @DisplayName("매핑과 지정 조사일의 가격 이력 조회")
+    void 매핑과_지정_조사일의_가격_이력_조회() {
+        PriceMapping mapping = 매핑(IngredientUnit.G, PriceSource.AT);
+        PriceHistory expected = priceHistoryRepository.saveAndFlush(이력(mapping, SURVEY_DATE));
+        priceHistoryRepository.saveAndFlush(이력(mapping, SURVEY_DATE.plusDays(2)));
+        priceHistoryRepository.saveAndFlush(
+                이력(매핑(IngredientUnit.G, PriceSource.KAPE), SURVEY_DATE));
+        entityManager.clear();
+
+        PriceHistory found = priceHistoryRepository.findByMappingIdAndSurveyDate(mapping.getId(), SURVEY_DATE)
+                .orElseThrow();
+
+        assertThat(found.getId()).isEqualTo(expected.getId());
+        assertThat(priceHistoryRepository.findByMappingIdAndSurveyDate(
+                mapping.getId(), SURVEY_DATE.plusDays(1))).isEmpty();
+    }
+
+    // 100과 100.000은 같은 수량으로 조회하고 다른 수량과 단위, 매핑 및 조사일은 제외하는지 확인
+    @ParameterizedTest
+    @CsvSource({"100,G,true", "100.000,G,true", "100.001,G,false", "100,ML,false"})
+    @DisplayName("기준 수량의 값과 단위가 일치하는 비교 가격 조회")
+    void 기준_수량의_값과_단위가_일치하는_비교_가격_조회(
+            BigDecimal quantity, IngredientUnit unit, boolean matches
+    ) {
+        PriceMapping mapping = 매핑(IngredientUnit.G, PriceSource.AT);
+        PriceHistory expected = priceHistoryRepository.saveAndFlush(
+                이력(mapping, SURVEY_DATE, new BigDecimal("100"), FETCHED_AT));
+        priceHistoryRepository.saveAndFlush(
+                이력(mapping, SURVEY_DATE.plusDays(1), new BigDecimal("100"), FETCHED_AT));
+        priceHistoryRepository.saveAndFlush(
+                이력(매핑(IngredientUnit.G, PriceSource.KAPE), SURVEY_DATE,
+                        new BigDecimal("100"), FETCHED_AT));
+        entityManager.clear();
+
+        Optional<PriceHistory> found = priceHistoryRepository.findByMappingIdAndSurveyDateAndBaseQuantityAndBaseUnit(
+                mapping.getId(), SURVEY_DATE, quantity, unit);
+
+        if (matches) {
+            assertThat(found).isPresent();
+            assertThat(found.orElseThrow().getId()).isEqualTo(expected.getId());
+        } else {
+            assertThat(found).isEmpty();
+        }
+        assertThat(priceHistoryRepository.findByMappingIdAndSurveyDateAndBaseQuantityAndBaseUnit(
+                mapping.getId(), SURVEY_DATE.minusDays(1), quantity, unit)).isEmpty();
+    }
+
+    // 다른 매핑에 같은 날짜의 가격이 있어도 이력이 없는 매핑에는 빈 결과 반환 확인
+    @Test
+    @DisplayName("이력이 없는 매핑의 가격 조회 결과 부재")
+    void 이력이_없는_매핑의_가격_조회_결과_부재() {
+        PriceMapping withoutHistory = 매핑(IngredientUnit.G, PriceSource.AT);
+        priceHistoryRepository.saveAndFlush(
+                이력(매핑(IngredientUnit.G, PriceSource.KAPE), SURVEY_DATE));
+        entityManager.clear();
+
+        assertThat(priceHistoryRepository.findFirstByMappingIdOrderBySurveyDateDesc(
+                withoutHistory.getId())).isEmpty();
+        assertThat(priceHistoryRepository.findByMappingIdAndSurveyDate(
+                withoutHistory.getId(), SURVEY_DATE)).isEmpty();
+        assertThat(priceHistoryRepository.findByMappingIdAndSurveyDateAndBaseQuantityAndBaseUnit(
+                withoutHistory.getId(), SURVEY_DATE, QUANTITY, IngredientUnit.G)).isEmpty();
+    }
+
     // 기존 초기 데이터와 겹치지 않는 이름과 분류 내 순서로 테스트 매핑 생성
     private PriceMapping 매핑(IngredientUnit unit, PriceSource source) {
         Ingredient ingredient = ingredientRepository.saveAndFlush(new Ingredient(
@@ -500,18 +587,75 @@ class PriceHistoryRepositoryTest {
                 7, nextDisplayOrder++
         ));
         PriceMapping mapping = switch (source) {
-            case AT -> new PriceMapping(ingredient, source, "02", "200", "242", "04", "01", null, null, null);
-            case KAPE -> new PriceMapping(ingredient, source, null, null, null, null, null, "01", "001", "테스트구분");
+            case AT -> new PriceMapping(
+                    ingredient,
+                    source,
+                    "02",
+                    "200",
+                    "242",
+                    "04",
+                    "01",
+                    null,
+                    null,
+                    null
+            );
+            case KAPE -> new PriceMapping(
+                    ingredient,
+                    source,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    "01",
+                    "001",
+                    "테스트구분"
+            );
             case REFERENCE_CSV, REFERENCE_SURVEY ->
-                    new PriceMapping(ingredient, source, null, null, null, null, null, null, null, null);
+                    new PriceMapping(
+                            ingredient,
+                            source,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null
+                    );
         };
         return priceMappingRepository.saveAndFlush(mapping);
     }
 
     // 조사일별 갱신과 보존을 비교할 기본 가격 자료 구성
     private PriceHistory 이력(PriceMapping mapping, LocalDate surveyDate) {
-        return new PriceHistory(mapping, surveyDate, PRICE, QUANTITY, mapping.getIngredient().getUnit(), null,
-                FETCHED_AT, "기준 제품", "기존 조사 근거", "001", "기존 품목", "00", "기존 품종",
-                "01", "기존 등급", "국산", "g", "100.123456789");
+        return 이력(mapping, surveyDate, QUANTITY, FETCHED_AT);
+    }
+
+    // 수량과 수집 시각이 서로 다른 조회 검증용 가격 자료 구성
+    private PriceHistory 이력(
+            PriceMapping mapping, LocalDate surveyDate, BigDecimal quantity, Instant fetchedAt
+    ) {
+        return new PriceHistory(
+                mapping,
+                surveyDate,
+                PRICE,
+                quantity,
+                mapping.getIngredient().getUnit(),
+                null,
+                fetchedAt,
+                "기준 제품",
+                "기존 조사 근거",
+                "001",
+                "기존 품목",
+                "00",
+                "기존 품종",
+                "01",
+                "기존 등급",
+                "국산",
+                "g",
+                quantity.toPlainString()
+        );
     }
 }
