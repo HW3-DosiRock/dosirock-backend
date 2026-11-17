@@ -27,7 +27,7 @@ import java.time.LocalDate;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class PriceHistory {
 
-    // === 식별 정보와 조사 시각 ===
+    // === 식별 정보와 조사일 및 수집 시각 ===
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
