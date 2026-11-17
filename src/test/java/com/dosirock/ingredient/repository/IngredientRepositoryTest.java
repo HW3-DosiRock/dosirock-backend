@@ -42,6 +42,9 @@ class IngredientRepositoryTest {
     // 실제 시드의 개수와 ID에 의존하지 않는 테스트 목록 구성
     @BeforeEach
     void 테스트_목록_초기화() {
+        // 가격이 연결된 재료의 삭제를 위한 이력, 매핑, 재료 순서 정리
+        jdbcTemplate.update("DELETE FROM price_histories");
+        jdbcTemplate.update("DELETE FROM price_mappings");
         ingredientRepository.deleteAllInBatch();
     }
 
