@@ -18,6 +18,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.MockMvc;
@@ -59,12 +60,17 @@ class IngredientControllerTest {
     private AuthService authService;
     @Autowired
     private EntityManager entityManager;
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     private String accessToken;
 
     // 시드 데이터와 고정 ID에 의존하지 않는 재료 목록 및 실제 로그인 계정 준비
     @BeforeEach
     void 재료_목록과_로그인_계정_준비() {
+        // 가격이 연결된 재료의 삭제를 위한 이력, 매핑, 재료 순서 정리
+        jdbcTemplate.update("DELETE FROM price_histories");
+        jdbcTemplate.update("DELETE FROM price_mappings");
         ingredientRepository.deleteAllInBatch();
         String password = "Dosirock12!";
         User user = userRepository.saveAndFlush(new User(
