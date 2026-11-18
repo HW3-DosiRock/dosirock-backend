@@ -23,6 +23,8 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class PriceMapping {
 
+    // === 재료 연결과 가격 출처 ===
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -32,10 +34,12 @@ public class PriceMapping {
     @JoinColumn(name = "ingredient_id", nullable = false, unique = true, updatable = false)
     private Ingredient ingredient;
 
-    // 출처 Enum 코드를 DB 저장값으로 사용
+    // 출처 Enum 코드를 DB 저장값으로 사용, 생성 후 다른 출처로 변경 불가
     @Enumerated(EnumType.STRING)
     @Column(name = "source", nullable = false, length = 20, updatable = false)
     private PriceSource source;
+
+    // === aT 조회 조건 ===
 
     // aT 조회 조건은 다른 출처에서 모두 null, 코드 문자열의 선행 0 유지
     // aT 도소매 구분 코드
@@ -54,9 +58,11 @@ public class PriceMapping {
     @Column(name = "at_variety_code", columnDefinition = "text")
     private String atVarietyCode;
 
-    // aT 등급 코드
+    // aT 등급 코드, 가격 후보를 해당 등급으로 제한
     @Column(name = "at_grade_code", columnDefinition = "text")
     private String atGradeCode;
+
+    // === KAPE 조회 조건 ===
 
     // KAPE 조회 조건은 다른 출처에서 모두 null
     // KAPE 축종 코드
@@ -67,7 +73,7 @@ public class PriceMapping {
     @Column(name = "kape_item_code", columnDefinition = "text")
     private String kapeItemCode;
 
-    // KAPE 응답 grdNm에서 선택할 가격 구분명
+    // KAPE 응답 grdNm의 가격 구분명, 예: 미국산, 일반란, 구분없음
     @Column(name = "kape_grade_name", columnDefinition = "text")
     private String kapeGradeName;
 
@@ -80,9 +86,11 @@ public class PriceMapping {
         if (ingredient == null || source == null) {
             throw new IllegalArgumentException("가격 매핑의 재료와 출처는 필수입니다.");
         }
+        // 미사용 출처의 조건은 빈 문자열도 허용하지 않으므로 null 여부로 입력 자체를 확인
         boolean hasAtCondition = atSeCode != null || atCategoryCode != null || atItemCode != null
                 || atVarietyCode != null || atGradeCode != null;
         boolean hasKapeCondition = kapeJudgeKind != null || kapeItemCode != null || kapeGradeName != null;
+        // API 출처는 해당 조회 조건을 요구하고, 서버 등록 기준가격은 외부 조회 조건 모두 null
         boolean valid = switch (source) {
             case AT -> hasText(atSeCode) && hasText(atCategoryCode) && hasText(atItemCode)
                     && (atVarietyCode == null || hasText(atVarietyCode)) && hasText(atGradeCode)

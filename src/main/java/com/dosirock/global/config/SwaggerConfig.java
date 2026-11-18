@@ -63,6 +63,7 @@ public class SwaggerConfig {
                     .get(IngredientResponse.class.getSimpleName());
             if (schema != null) {
                 Schema<?> storageMethod = schema.getProperties().get("storageMethod");
+                // 타입에서 null을 허용해도 enum 목록에 없으면 거부되므로 허용값에도 null 추가
                 storageMethod.addEnumItemObject(null);
             }
         };

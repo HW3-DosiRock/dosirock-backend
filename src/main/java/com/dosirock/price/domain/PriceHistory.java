@@ -146,6 +146,7 @@ public class PriceHistory {
         }
         this.mapping = mapping;
         this.surveyDate = surveyDate;
+        // 가격 이력을 만들거나 수정할 때 같은 검증 규칙 적용
         updateObservation(price, baseQuantity, baseUnit, weekAgoPrice, fetchedAt, productName, basis,
                 selectedItemCode, selectedItemName, selectedVarietyCode, selectedVarietyName,
                 selectedGradeCode, selectedGradeName, originLabel, rawUnit, rawUnitSize);
@@ -198,19 +199,23 @@ public class PriceHistory {
         if (price == null || price.signum() <= 0 || baseQuantity == null || baseQuantity.signum() <= 0) {
             throw new IllegalArgumentException("가격과 기준 수량은 양수여야 합니다.");
         }
+        // 서로 다른 단위의 수량으로 계산하지 않도록 재료 단위와 일치 검증
         if (baseUnit == null || baseUnit != mapping.getIngredient().getUnit()) {
             throw new IllegalArgumentException("가격 기준 단위는 재료 단위와 같아야 합니다.");
         }
         if (fetchedAt == null) {
             throw new IllegalArgumentException("가격 수집 시각은 필수입니다.");
         }
+        // 근거 생략이 가능한 출처도 값을 전달했다면 빈 문자열과 공백 문자열은 거부
         if (basis != null && basis.isBlank()) {
             throw new IllegalArgumentException("가격 조사 근거는 빈 값으로 저장할 수 없습니다.");
         }
+        // API 자료는 근거 생략 가능, 서버 등록 기준가격은 사용한 CSV나 조사 상품 URL이 필수
         PriceSource source = mapping.getSource();
         if ((source == PriceSource.REFERENCE_CSV || source == PriceSource.REFERENCE_SURVEY) && basis == null) {
             throw new IllegalArgumentException("서버 등록 기준가격의 조사 근거는 필수입니다.");
         }
+        // KAPE 비교 가격은 정확한 비교 날짜의 별도 이력에서 조회하므로 이 컬럼에 중복 저장하지 않음
         if (source != PriceSource.AT && weekAgoPrice != null) {
             throw new IllegalArgumentException("지난주 원본 가격은 aT 자료에만 저장합니다.");
         }

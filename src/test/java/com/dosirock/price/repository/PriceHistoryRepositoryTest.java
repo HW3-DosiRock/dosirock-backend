@@ -26,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -506,11 +507,33 @@ class PriceHistoryRepositoryTest {
                 이력(매핑(IngredientUnit.G, PriceSource.KAPE), SURVEY_DATE.plusDays(2)));
         entityManager.clear();
 
-        PriceHistory found = priceHistoryRepository.findFirstByMappingIdOrderBySurveyDateDesc(mapping.getId())
-                .orElseThrow();
+        List<PriceHistory> found = priceHistoryRepository.findLatestSurveyHistories(List.of(mapping.getId()));
 
-        assertThat(found.getId()).isEqualTo(expected.getId());
-        assertThat(found.getSurveyDate()).isEqualTo(SURVEY_DATE.plusDays(1));
+        assertThat(found).extracting(PriceHistory::getId).containsExactly(expected.getId());
+        assertThat(found).extracting(PriceHistory::getSurveyDate).containsExactly(SURVEY_DATE.plusDays(1));
+    }
+
+    // 서로 다른 최신 조사일의 이력을 매핑별로 선택하고 요청 밖 매핑과 이력 부재를 구분하는지 확인
+    @Test
+    @DisplayName("여러 매핑의 최신 이력 일괄 조회와 요청 범위 유지")
+    void 여러_매핑의_최신_이력_일괄_조회와_요청_범위_유지() {
+        PriceMapping first = 매핑(IngredientUnit.G, PriceSource.AT);
+        PriceMapping second = 매핑(IngredientUnit.G, PriceSource.KAPE);
+        PriceMapping withoutHistory = 매핑(IngredientUnit.G, PriceSource.AT);
+        PriceHistory firstLatest = priceHistoryRepository.saveAndFlush(이력(first, SURVEY_DATE.plusDays(1)));
+        priceHistoryRepository.saveAndFlush(이력(first, SURVEY_DATE));
+        PriceHistory secondLatest = priceHistoryRepository.saveAndFlush(이력(second, SURVEY_DATE.plusDays(3)));
+        priceHistoryRepository.saveAndFlush(이력(second, SURVEY_DATE.plusDays(2)));
+        priceHistoryRepository.saveAndFlush(이력(매핑(IngredientUnit.G, PriceSource.AT), SURVEY_DATE.plusDays(4)));
+        entityManager.clear();
+
+        assertThat(priceHistoryRepository.findLatestSurveyHistories(List.of(
+                first.getId(),
+                second.getId(),
+                withoutHistory.getId()
+        )))
+                .extracting(PriceHistory::getId)
+                .containsExactlyInAnyOrder(firstLatest.getId(), secondLatest.getId());
     }
 
     // 매핑과 지정 조사일이 정확히 일치하는 이력만 조회하고 인접 날짜로 대체하지 않는지 확인
@@ -571,8 +594,7 @@ class PriceHistoryRepositoryTest {
                 이력(매핑(IngredientUnit.G, PriceSource.KAPE), SURVEY_DATE));
         entityManager.clear();
 
-        assertThat(priceHistoryRepository.findFirstByMappingIdOrderBySurveyDateDesc(
-                withoutHistory.getId())).isEmpty();
+        assertThat(priceHistoryRepository.findLatestSurveyHistories(List.of(withoutHistory.getId()))).isEmpty();
         assertThat(priceHistoryRepository.findByMappingIdAndSurveyDate(
                 withoutHistory.getId(), SURVEY_DATE)).isEmpty();
         assertThat(priceHistoryRepository.findByMappingIdAndSurveyDateAndBaseQuantityAndBaseUnit(

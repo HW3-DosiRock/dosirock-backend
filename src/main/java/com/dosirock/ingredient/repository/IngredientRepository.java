@@ -9,5 +9,6 @@ import java.util.List;
 public interface IngredientRepository extends JpaRepository<Ingredient, Long> {
 
     // 카테고리 코드와 카테고리 안의 표시 순서 오름차순 조회
+    // 카테고리는 문자열순 정렬이며 화면의 분류 섹션 순서는 앱에서 관리
     List<Ingredient> findAllByOrderByCategoryAscDisplayOrderAsc();
 }
