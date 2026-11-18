@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-// User 엔티티의 PostgreSQL 저장과 이메일 및 외식 기준 금액 제약 검증
+// User 엔티티의 PostgreSQL 저장과 이메일, 외식 기준 금액 및 재고 변경 횟수 제약 검증
 @SpringBootTest
 @Transactional // 테스트 메서드가 끝나면 DB 변경 내용을 롤백
 class UserRepositoryTest {
@@ -145,6 +145,56 @@ class UserRepositoryTest {
         );
 
         assertTrue(exception.getMostSpecificCause().getMessage().contains("dining_out_cost"));
+    }
+
+    // 기존 회원가입 생성 방식의 신규 계정에 재고 변경 버전 0 저장 검증
+    @Test
+    @DisplayName("신규 계정의 재고 변경 횟수 기본값 저장")
+    void 신규_계정의_재고_변경_횟수_기본값_저장() {
+        User user = 테스트_사용자("repository-" + UUID.randomUUID() + "@example.com");
+        assertEquals(0L, user.getInventoryVersion());
+
+        User saved = userRepository.saveAndFlush(user);
+
+        Long inventoryVersion = jdbcTemplate.queryForObject(
+                "SELECT inventory_version FROM users WHERE id = ?",
+                Long.class,
+                saved.getId()
+        );
+        assertEquals(0L, inventoryVersion);
+    }
+
+    // 재고 변경 버전 증가 결과의 DB 저장 검증
+    @Test
+    @DisplayName("재고 변경 횟수 증가 후 저장")
+    void 재고_변경_횟수_증가_후_저장() {
+        User saved = userRepository.saveAndFlush(테스트_사용자("repository-" + UUID.randomUUID() + "@example.com"));
+
+        saved.increaseInventoryVersion();
+        saved.increaseInventoryVersion();
+        userRepository.flush();
+
+        Long inventoryVersion = jdbcTemplate.queryForObject(
+                "SELECT inventory_version FROM users WHERE id = ?",
+                Long.class,
+                saved.getId()
+        );
+        assertEquals(2L, inventoryVersion);
+    }
+
+    // 재고 변경 버전 음수 직접 입력의 DB CHECK 제약 위반 검증
+    @Test
+    @DisplayName("음수 재고 변경 횟수 저장 거부")
+    void 음수_재고_변경_횟수_저장_거부() {
+        User saved = userRepository.saveAndFlush(테스트_사용자("repository-" + UUID.randomUUID() + "@example.com"));
+
+        DataIntegrityViolationException exception = assertThrows(
+                DataIntegrityViolationException.class,
+                () -> jdbcTemplate.update("UPDATE users SET inventory_version = -1 WHERE id = ?", saved.getId())
+        );
+
+        assertTrue(exception.getMostSpecificCause().getMessage()
+                .contains("chk_users_inventory_version_non_negative"));
     }
 
     // DB 제약 검증을 위한 외식 기준 금액 직접 지정과 저장 행 ID 반환

@@ -58,6 +58,11 @@ public class User {
     @Column(name = "email_verified_at", nullable = false)
     private Instant emailVerifiedAt;
 
+    // 계획 생성 이후 냉장고 변경 여부를 판단하는 재고 변경 버전
+    // JPA의 @Version과 별개로 실제 재고 변경 시 Service에서 증가
+    @Column(name = "inventory_version", nullable = false)
+    private long inventoryVersion = 0L;
+
     // 계정 생성 시각 (Entity 최초 저장 시 자동으로 기록)
     @CreatedDate
     @Column(name = "created_at", nullable = false, updatable = false)
@@ -90,5 +95,10 @@ public class User {
     // 새 비밀번호의 BCrypt 해시 반영
     public void changePasswordHash(String passwordHash) {
         this.passwordHash = passwordHash;
+    }
+
+    // 실제 재고 변경 시 사용자별 재고 변경 버전 증가
+    public void increaseInventoryVersion() {
+        this.inventoryVersion++;
     }
 }
