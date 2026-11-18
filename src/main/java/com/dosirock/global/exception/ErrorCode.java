@@ -14,6 +14,9 @@ public enum ErrorCode {
     // 요청 경로와 일치하는 API 또는 리소스 없음
     ENDPOINT_NOT_FOUND(HttpStatus.NOT_FOUND, "요청한 주소를 찾을 수 없습니다."),
 
+    // 서비스 공통 재료 카탈로그에 없는 재료 ID
+    INGREDIENT_NOT_FOUND(HttpStatus.NOT_FOUND, "재료를 찾을 수 없습니다."),
+
     // 요청 경로에서 허용하지 않는 HTTP 메서드
     REQUEST_METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "지원하지 않는 요청 메서드입니다."),
 
