@@ -356,7 +356,10 @@ class UserControllerTest {
         JsonNode document = objectMapper.readTree(response);
         for (String[] endpoint : new String[][]{{ME_PATH, "get"}, {ME_PATH, "patch"},
                 {PASSWORD_PATH, "patch"}, {COST_PATH, "patch"}}) {
-            JsonNode operation = document.path("paths").path(endpoint[0]).path(endpoint[1]);
+            JsonNode operation = document
+                    .path("paths")
+                    .path(endpoint[0])
+                    .path(endpoint[1]);
             assertThat(operation.isMissingNode()).isFalse();
             assertThat(operation.path("security").get(0).has("bearerAuth")).isTrue();
             assertThat(operation.path("parameters").isEmpty()).isTrue();
@@ -371,7 +374,8 @@ class UserControllerTest {
                     .path("application/json")
                     .path("examples")
                     .path("AUTH_ACCESS_TOKEN_INVALID")
-                    .path("value").path("error")
+                    .path("value")
+                    .path("error")
                     .path("code")
                     .asString()).isEqualTo("AUTH_ACCESS_TOKEN_INVALID");
             if (endpoint[1].equals("patch")) {
@@ -390,16 +394,19 @@ class UserControllerTest {
         }
         JsonNode passwordExamples = document
                 .path("paths")
-                .path(PASSWORD_PATH).path("patch")
+                .path(PASSWORD_PATH)
+                .path("patch")
                 .path("responses")
                 .path("400")
                 .path("content")
-                .path("application/json").path("examples");
+                .path("application/json")
+                .path("examples");
         assertThat(passwordExamples.has("AUTH_CURRENT_PASSWORD_MISMATCH")).isTrue();
         assertThat(passwordExamples.has("AUTH_PASSWORD_SAME_AS_CURRENT")).isTrue();
         assertThat(document
                 .path("paths")
-                .path(ME_PATH).path("get")
+                .path(ME_PATH)
+                .path("get")
                 .path("responses")
                 .path("200")
                 .path("content")
@@ -410,10 +417,16 @@ class UserControllerTest {
                 .asInt()).isEqualTo(12000);
         List<String> tags = new ArrayList<>();
         document.path("tags").forEach(tag -> tags.add(tag.path("name").asString()));
-        assertThat(tags).containsExactly("이메일 인증", "회원가입", "로그인/로그아웃", "비밀번호 재설정", "마이페이지", "재료", "헬스 체크");
+        assertThat(tags).containsExactly("이메일 인증", "회원가입", "로그인/로그아웃", "비밀번호 재설정", "마이페이지", "재료", "냉장고", "헬스 체크");
         assertThat(document.path("security").isMissingNode()).isTrue();
-        assertThat(document.path("paths").path("/api/health").path("get").has("security")).isFalse();
-        assertThat(document.path("paths").path("/api/auth/login").path("post").has("security")).isFalse();
+        assertThat(document
+                .path("paths")
+                .path("/api/health")
+                .path("get").has("security")).isFalse();
+        assertThat(document
+                .path("paths")
+                .path("/api/auth/login")
+                .path("post").has("security")).isFalse();
     }
 
     // 내부 BigDecimal이 외부 문서에서는 정수로 표시되고 필수값과 범위 및 비밀번호 형식 유지 확인
@@ -422,10 +435,14 @@ class UserControllerTest {
     void Swagger_요청_스키마의_필수값과_금액_정수_및_범위_표시() throws Exception {
         String response = mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
-        JsonNode schemas = objectMapper.readTree(response).path("components").path("schemas");
+        JsonNode schemas = objectMapper.readTree(response)
+                .path("components")
+                .path("schemas");
         JsonNode costSchema = schemas.path("UserDiningOutCostUpdateRequest");
         assertThat(costSchema.path("required").toString()).contains("diningOutCost");
-        JsonNode cost = costSchema.path("properties").path("diningOutCost");
+        JsonNode cost = costSchema
+                .path("properties")
+                .path("diningOutCost");
         assertThat(cost.path("type").asString()).isEqualTo("integer");
         assertThat(cost.path("minimum").asInt()).isEqualTo(1000);
         assertThat(cost.path("maximum").asInt()).isEqualTo(100000);

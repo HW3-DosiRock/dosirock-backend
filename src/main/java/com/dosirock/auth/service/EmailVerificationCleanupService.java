@@ -14,6 +14,7 @@ import java.time.Instant;
 @RequiredArgsConstructor
 public class EmailVerificationCleanupService {
 
+    // 만료된 인증 코드와 회원가입 토큰 행 일괄 삭제
     private final EmailVerificationRepository emailVerificationRepository;
 
     // 인증 코드와 회원가입 토큰의 만료 판정용 Clock

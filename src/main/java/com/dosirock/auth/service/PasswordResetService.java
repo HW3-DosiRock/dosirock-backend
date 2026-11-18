@@ -19,8 +19,11 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class PasswordResetService {
 
+    // 비밀번호 재설정 전 사용자 행 락 획득
     private final UserRepository userRepository;
+    // 재설정 완료 후 해당 목적의 인증 이력 삭제
     private final EmailVerificationRepository emailVerificationRepository;
+    // 재설정 완료 후 기존 로그인 세션 삭제
     private final RefreshTokenRepository refreshTokenRepository;
 
     // EmailVerificationService의 최신 재설정 코드, 최초 만료 시각과 확인 완료 여부 검증 재사용

@@ -12,12 +12,13 @@ import com.dosirock.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.util.UUID;
 
-// 로그인한 사용자의 마이페이지 조회와 계정 정보 및 개인 설정 변경
+// 사용자 정보 조회와 계정 및 개인 설정 변경, 사용자 락과 현재 세션 확인
 @Service
 @RequiredArgsConstructor
 public class UserService {
@@ -75,8 +76,9 @@ public class UserService {
         refreshTokenRepository.deleteByUserId(userId);
     }
 
-    // 같은 사용자의 변경을 한 번에 하나씩 처리하고 락 대기 중 종료되거나 교체된 세션 거부
-    private User lockCurrentSessionUser(Long userId, UUID sessionId) {
+    // 호출한 변경 작업의 트랜잭션에서 사용자 행 락 획득과 현재 세션 재확인
+    @Transactional(propagation = Propagation.MANDATORY)
+    public User lockCurrentSessionUser(Long userId, UUID sessionId) {
         // 같은 사용자의 변경 작업(로그인, 재발급, 로그아웃 등) 간 충돌을 막기 위한 사용자 행 쓰기 락 획득
         User user = userRepository.findByIdForUpdate(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.AUTH_ACCESS_TOKEN_INVALID));

@@ -299,7 +299,9 @@ class EmailVerificationControllerTest {
         if (schema.has("$ref")) {
             schema = document.at(schema.path("$ref").asString().substring(1));
         }
-        JsonNode dataSchema = schema.path("properties").path("data");
+        JsonNode dataSchema = schema
+                .path("properties")
+                .path("data");
         if (dataSchema.has("$ref")) {
             dataSchema = document.at(dataSchema.path("$ref").asString().substring(1));
         }

@@ -27,6 +27,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -115,6 +116,28 @@ class UserServiceTest {
     @AfterEach
     void 테스트_계정과_세션_정리() {
         jdbcTemplate.update("DELETE FROM users WHERE email IN (?, ?)", email, otherEmail);
+    }
+
+    // 호출한 변경 작업의 트랜잭션 없는 사용자 락 요청 거부 검증
+    @Test
+    @DisplayName("트랜잭션 없는 공통 사용자 락 호출 거부")
+    void 트랜잭션_없는_공통_사용자_락_호출_거부() {
+        assertThrows(IllegalTransactionStateException.class,
+                () -> userService.lockCurrentSessionUser(user.getId(), sessionId));
+    }
+
+    // 호출자의 트랜잭션에서 반환한 사용자 변경의 저장과 무효 세션 거부 검증
+    @Test
+    @DisplayName("공통 사용자 락의 현재 트랜잭션 참여와 세션 검증")
+    void 공통_사용자_락의_현재_트랜잭션_참여와_세션_검증() {
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            User locked = userService.lockCurrentSessionUser(user.getId(), sessionId);
+            assertThat(entityManager.contains(locked)).isTrue();
+            locked.changeNickname("공통락검증");
+        });
+        assertThat(저장된_사용자().getNickname()).isEqualTo("공통락검증");
+        assertThrows(BusinessException.class, () -> new TransactionTemplate(transactionManager)
+                .executeWithoutResult(status -> userService.lockCurrentSessionUser(user.getId(), UUID.randomUUID())));
     }
 
     // 계정 정보와 기본 외식 금액을 응답하고 다른 계정과 구분하는지 확인

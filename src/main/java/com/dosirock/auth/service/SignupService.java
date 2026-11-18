@@ -27,8 +27,11 @@ public class SignupService {
     // 개인정보 수집 및 이용 동의 문서 버전: 1.0
     private static final String PRIVACY_CONSENT_VERSION = "1.0";
 
+    // 이메일 중복 확인과 가입 계정 저장
     private final UserRepository userRepository;
+    // 약관 동의 이력 저장
     private final TermsAgreementRepository termsAgreementRepository;
+    // 회원가입 이메일 락과 가입 완료 후 인증 이력 삭제
     private final EmailVerificationRepository emailVerificationRepository;
 
     // EmailVerificationService의 회원가입 토큰 해시 비교, 만료 검증과 인증 완료 시각 조회 로직 재사용
