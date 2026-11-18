@@ -274,7 +274,10 @@ class PasswordResetControllerTest {
                 .andExpect(jsonPath(success + ".schema['$ref']").value("#/components/schemas/CommonResponseVoid"))
                 .andReturn().getResponse().getContentAsString();
 
-        JsonNode operationNode = objectMapper.readTree(response).path("paths").path(RESET_PATH).path("post");
+        JsonNode operationNode = objectMapper.readTree(response)
+                .path("paths")
+                .path(RESET_PATH)
+                .path("post");
         JsonNode responseNodes = operationNode.path("responses");
         assertThat(responseNodes.size()).isEqualTo(3);
         assertThat(responseNodes.path("200").at("/content/application~1json/example"))
@@ -288,8 +291,11 @@ class PasswordResetControllerTest {
                 ErrorCode.AUTH_VERIFICATION_NOT_FOUND, ErrorCode.AUTH_VERIFICATION_NOT_CONFIRMED,
                 ErrorCode.AUTH_VERIFICATION_EXPIRED, ErrorCode.AUTH_VERIFICATION_ATTEMPT_LIMIT_REACHED
         }) {
-            JsonNode example = responseNodes.path(String.valueOf(code.getStatus().value()))
-                    .at("/content/application~1json/examples").path(code.name()).path("value");
+            JsonNode example = responseNodes
+                    .path(String.valueOf(code.getStatus().value()))
+                    .at("/content/application~1json/examples")
+                    .path(code.name())
+                    .path("value");
             assertThat(example.path("success").asBoolean()).isFalse();
             assertThat(example.path("data").isNull()).isTrue();
             assertThat(example.at("/error/code").asString()).isEqualTo(code.name());
