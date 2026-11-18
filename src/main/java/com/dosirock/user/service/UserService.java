@@ -22,9 +22,13 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class UserService {
 
+    // 계정 조회와 같은 사용자의 변경을 순서대로 처리할 사용자 행 락
     private final UserRepository userRepository;
+    // 변경 요청의 세션 재확인과 비밀번호 변경 시 로그인 세션 삭제
     private final RefreshTokenRepository refreshTokenRepository;
+    // 현재 비밀번호 확인과 새 비밀번호의 BCrypt 해시 생성
     private final PasswordEncoder passwordEncoder;
+    // 사용자 행 락 획득 후 세션 만료 판정용 Clock
     private final Clock clock;
 
     // 인증 정보의 사용자 ID에 해당하는 내 정보 조회
@@ -46,6 +50,7 @@ public class UserService {
     @Transactional
     public void updateDiningOutCost(Long userId, UUID sessionId, UserDiningOutCostUpdateRequest request) {
         User user = lockCurrentSessionUser(userId, sessionId);
+        // intValueExact: 정수로 정확히 변환할 수 없는 금액은 예외 발생
         user.changeDiningOutCost(request.diningOutCost().intValueExact());
     }
 

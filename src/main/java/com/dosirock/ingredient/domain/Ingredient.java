@@ -60,10 +60,12 @@ public class Ingredient {
     private Integer storageDays;
 
     // 재료 ID와 독립적으로 관리하는 카테고리 안의 표시 순서
+    // 같은 카테고리에서만 중복 금지, 다른 카테고리와 동일한 순서값 사용 가능
     @Column(name = "display_order", nullable = false)
     private short displayOrder;
 
     // 생성자: 전달받은 재료 기준 정보로 엔티티 생성
+    // 분류와 관리 방식의 일치, 보관 정보의 필수값과 null 조합은 DB CHECK 제약으로 검증
     public Ingredient(
             String name,
             IngredientCategory category,
