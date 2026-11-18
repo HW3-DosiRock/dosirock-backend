@@ -104,6 +104,86 @@ class InventoryControllerTest {
         authorization = "Bearer " + authService.login(new LoginRequest(user.getEmail(), password)).accessToken();
     }
 
+    // 사용 우선순위 응답 필드와 정렬 및 다른 사용자 재고 제외 검증
+    @Test
+    @DisplayName("사용 우선순위 목록과 남은 일수 및 전체 개수 반환")
+    void 사용_우선순위_목록과_남은_일수_및_전체_개수_반환() throws Exception {
+        inventoryItemRepository.saveAndFlush(new InventoryItem(
+                user,
+                재료("달걀"),
+                new BigDecimal("4"),
+                LocalDate.of(2026, 11, 25)
+        ));
+        inventoryItemRepository.saveAndFlush(new InventoryItem(
+                user,
+                재료("양파"),
+                new BigDecimal("300"),
+                LocalDate.of(2026, 11, 16)
+        ));
+        inventoryItemRepository.saveAndFlush(new InventoryItem(user, 재료("간장")));
+        inventoryItemRepository.saveAndFlush(new InventoryItem(
+                user,
+                재료("당근"),
+                BigDecimal.ZERO,
+                LocalDate.of(2026, 11, 18)
+        ));
+        inventoryItemRepository.saveAndFlush(new InventoryItem(
+                user,
+                재료("감자"),
+                BigDecimal.ONE,
+                LocalDate.of(2026, 11, 26)
+        ));
+        User other = userRepository.saveAndFlush(new User(
+                "priority-other-" + UUID.randomUUID() + "@example.com",
+                "encoded-password",
+                "다른사용자",
+                NOW
+        ));
+        inventoryItemRepository.saveAndFlush(new InventoryItem(
+                other,
+                재료("팽이버섯"),
+                BigDecimal.ONE,
+                LocalDate.of(2026, 11, 15)
+        ));
+
+        mockMvc.perform(get("/api/inventory/priority").header(HttpHeaders.AUTHORIZATION, authorization))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.totalCount").value(2))
+                .andExpect(jsonPath("$.data.items.length()").value(2))
+                .andExpect(jsonPath("$.data.items[0].ingredientId").value(재료("양파").getId()))
+                .andExpect(jsonPath("$.data.items[0].name").value("양파"))
+                .andExpect(jsonPath("$.data.items[0].quantity").value(300))
+                .andExpect(jsonPath("$.data.items[0].unit").value("g"))
+                .andExpect(jsonPath("$.data.items[0].expirationDate").value("2026-11-16"))
+                .andExpect(jsonPath("$.data.items[0].remainingDays").value(-2))
+                .andExpect(jsonPath("$.data.items[1].name").value("달걀"))
+                .andExpect(jsonPath("$.data.items[1].remainingDays").value(7))
+                .andExpect(jsonPath("$.error").value(nullValue()));
+    }
+
+    // 조회 대상 재고가 없는 경우의 공통 빈 목록 응답 검증
+    @Test
+    @DisplayName("사용 우선순위 대상이 없는 사용자의 빈 목록 반환")
+    void 사용_우선순위_대상이_없는_사용자의_빈_목록_반환() throws Exception {
+        mockMvc.perform(get("/api/inventory/priority").header(HttpHeaders.AUTHORIZATION, authorization))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items").isEmpty())
+                .andExpect(jsonPath("$.data.totalCount").value(0));
+    }
+
+    // 종료된 로그인 세션의 사용 우선순위 접근 거부 검증
+    @Test
+    @DisplayName("종료된 세션의 사용 우선순위 조회 거부")
+    void 종료된_세션의_사용_우선순위_조회_거부() throws Exception {
+        jdbcTemplate.update("DELETE FROM refresh_tokens WHERE user_id = ?", user.getId());
+
+        mockMvc.perform(get("/api/inventory/priority").header(HttpHeaders.AUTHORIZATION, authorization))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error.code").value("AUTH_ACCESS_TOKEN_INVALID"))
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer error=\"invalid_token\""));
+    }
+
     // 필터 인증 직후 종료된 세션의 저장과 삭제 거부 및 기존 재고와 버전 유지 검증
     @ParameterizedTest
     @ValueSource(strings = {"PUT", "DELETE"})
@@ -327,7 +407,12 @@ class InventoryControllerTest {
 
     // 조회와 변경 요청에 동일하게 적용하는 인증 필요 여부 검증
     @ParameterizedTest
-    @CsvSource({"GET, /api/inventory", "PUT, /api/inventory/1", "DELETE, /api/inventory/1"})
+    @CsvSource(textBlock = """
+            GET, /api/inventory
+            GET, /api/inventory/priority
+            PUT, /api/inventory/1
+            DELETE, /api/inventory/1
+            """)
     @DisplayName("미인증 냉장고 요청의 401 응답")
     void 미인증_냉장고_요청의_401_응답(String method, String path) throws Exception {
         mockMvc.perform(request(HttpMethod.valueOf(method), path))
@@ -354,7 +439,11 @@ class InventoryControllerTest {
                 .path("paths")
                 .path("/api/inventory/{ingredientId}")
                 .path("delete");
-        for (JsonNode operation : new JsonNode[]{getOperation, putOperation, deleteOperation}) {
+        JsonNode priorityOperation = document
+                .path("paths")
+                .path("/api/inventory/priority")
+                .path("get");
+        for (JsonNode operation : new JsonNode[]{getOperation, putOperation, deleteOperation, priorityOperation}) {
             assertThat(operation.path("tags").get(0).asString()).isEqualTo("냉장고");
             assertThat(operation.path("security").get(0).has("bearerAuth")).isTrue();
             assertThat(operation.path("responses").has("401")).isTrue();
@@ -382,6 +471,36 @@ class InventoryControllerTest {
         JsonNode schemas = document
                 .path("components")
                 .path("schemas");
+        assertThat(필드명(schemas
+                .path("InventoryPriorityItemResponse")
+                .path("properties")))
+                .containsExactlyInAnyOrder(
+                        "ingredientId",
+                        "name",
+                        "quantity",
+                        "unit",
+                        "expirationDate",
+                        "remainingDays"
+                );
+        assertThat(schemas
+                .path("InventoryPriorityItemResponse")
+                .path("properties")
+                .path("remainingDays")
+                .path("description").asString()).contains("0", "음수");
+        JsonNode priorityExample = priorityOperation
+                .path("responses")
+                .path("200")
+                .path("content")
+                .path("application/json")
+                .path("example");
+        assertThat(priorityExample
+                .path("data")
+                .path("items").get(0)
+                .path("remainingDays").asInt()).isEqualTo(-2);
+        assertThat(priorityExample
+                .path("data")
+                .path("items").get(1)
+                .path("remainingDays").asInt()).isEqualTo(7);
         assertThat(필드명(schemas
                 .path("InventoryItemUpsertRequest")
                 .path("properties")))

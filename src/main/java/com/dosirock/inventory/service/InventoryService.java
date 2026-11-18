@@ -8,6 +8,7 @@ import com.dosirock.ingredient.repository.IngredientRepository;
 import com.dosirock.inventory.domain.InventoryItem;
 import com.dosirock.inventory.dto.InventoryItemResponse;
 import com.dosirock.inventory.dto.InventoryItemUpsertRequest;
+import com.dosirock.inventory.dto.InventoryPriorityItemResponse;
 import com.dosirock.inventory.repository.InventoryItemRepository;
 import com.dosirock.user.domain.User;
 import com.dosirock.user.service.UserService;
@@ -19,6 +20,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAdjusters;
 import java.util.List;
 import java.util.Map;
@@ -31,6 +33,8 @@ import java.util.UUID;
 public class InventoryService {
 
     private static final ZoneId KOREA = ZoneId.of("Asia/Seoul");
+    // 사용 우선순위 조회의 소비기한 상한 계산용 일수
+    private static final long PRIORITY_WITHIN_DAYS = 7;
 
     // 사용자별 재고 조회와 저장 및 삭제
     private final InventoryItemRepository inventoryItemRepository;
@@ -46,6 +50,18 @@ public class InventoryService {
         return inventoryItemRepository.findAllByUserIdOrderByIngredientCategoryAscIngredientDisplayOrderAsc(userId)
                 .stream()
                 .map(InventoryItemResponse::from)
+                .toList();
+    }
+
+    // 기한이 지난 재료를 포함한 사용 우선순위와 한국 날짜 기준 남은 일수 조회
+    public List<InventoryPriorityItemResponse> getPriorityItems(Long userId) {
+        LocalDate today = clock.instant().atZone(KOREA).toLocalDate();
+        return inventoryItemRepository.findPriorityItems(userId, today.plusDays(PRIORITY_WITHIN_DAYS))
+                .stream()
+                .map(item -> InventoryPriorityItemResponse.from(
+                        item,
+                        ChronoUnit.DAYS.between(today, item.getExpirationDate())
+                ))
                 .toList();
     }
 

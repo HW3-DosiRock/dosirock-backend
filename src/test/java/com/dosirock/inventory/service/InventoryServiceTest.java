@@ -55,6 +55,9 @@ import static org.mockito.Mockito.when;
 class InventoryServiceTest {
 
     private static final Instant NOW = Instant.parse("2026-11-18T02:00:00Z");
+    // NOW를 한국 시간대로 변환한 날짜
+    // 시간대 변환이 검증 대상이므로 계산하지 않고 고정값 사용
+    private static final LocalDate TODAY = LocalDate.of(2026, 11, 18);
     private static final LocalDate EXPIRATION_DATE = LocalDate.of(2026, 12, 2);
 
     @Autowired
@@ -300,6 +303,97 @@ class InventoryServiceTest {
                 () -> inventoryService.deleteItem(user.getId(), sessionId, -1L));
         assertThat(save.getErrorCode()).isEqualTo(ErrorCode.INGREDIENT_NOT_FOUND);
         assertThat(delete.getErrorCode()).isEqualTo(ErrorCode.INGREDIENT_NOT_FOUND);
+    }
+
+    // 지난 날짜와 오늘 및 7일 경계의 포함 여부, 응답 정보와 남은 일수 검증
+    @ParameterizedTest
+    @CsvSource({"-2, true", "0, true", "7, true", "8, false"})
+    @DisplayName("사용 우선순위의 날짜 경계와 남은 일수 반환")
+    void 사용_우선순위의_날짜_경계와_남은_일수_반환(int days, boolean included) {
+        Ingredient ingredient = 재료("양파");
+        LocalDate date = TODAY.plusDays(days);
+        inventoryItemRepository.saveAndFlush(new InventoryItem(
+                user,
+                ingredient,
+                new BigDecimal("300"),
+                date
+        ));
+
+        var found = inventoryService.getPriorityItems(user.getId());
+
+        if (included) {
+            assertThat(found).hasSize(1);
+            var response = found.get(0);
+            assertThat(response.ingredientId()).isEqualTo(ingredient.getId());
+            assertThat(response.name()).isEqualTo("양파");
+            assertThat(response.quantity()).isEqualByComparingTo("300");
+            assertThat(response.unit()).isEqualTo("g");
+            assertThat(response.expirationDate()).isEqualTo(date);
+            assertThat(response.remainingDays()).isEqualTo(days);
+        } else {
+            assertThat(found).isEmpty();
+        }
+        assertThat(변경_버전()).isZero();
+    }
+
+    // 한국 자정 전후에 같은 재고의 남은 일수와 7일 뒤 포함 여부가 함께 바뀌는지 검증
+    @ParameterizedTest
+    @CsvSource({"2026-11-17T14:59:59Z, 1, 1", "2026-11-17T15:00:00Z, 0, 2"})
+    @DisplayName("한국 자정 기준 우선순위 조회 범위와 남은 일수 판정")
+    void 한국_자정_기준_우선순위_조회_범위와_남은_일수_판정(
+            Instant instant,
+            long days,
+            int count
+    ) {
+        when(clock.instant()).thenReturn(instant);
+        inventoryItemRepository.saveAndFlush(new InventoryItem(
+                user,
+                재료("양파"),
+                BigDecimal.ONE,
+                LocalDate.of(2026, 11, 18)
+        ));
+        inventoryItemRepository.saveAndFlush(new InventoryItem(
+                user,
+                재료("달걀"),
+                BigDecimal.ONE,
+                LocalDate.of(2026, 11, 25)
+        ));
+
+        var found = inventoryService.getPriorityItems(user.getId());
+
+        assertThat(found).hasSize(count);
+        assertThat(found.get(0).remainingDays()).isEqualTo(days);
+        if (count == 2) {
+            assertThat(found.get(1).remainingDays()).isEqualTo(7);
+        }
+    }
+
+    // 기본 재료와 수량 0 및 조회 기간 밖 재료와 다른 사용자 재고 제외 검증
+    @Test
+    @DisplayName("우선순위 제외 대상만 있는 사용자의 빈 목록 반환")
+    void 우선순위_제외_대상만_있는_사용자의_빈_목록_반환() {
+        assertThat(inventoryService.getPriorityItems(user.getId())).isEmpty();
+        inventoryItemRepository.saveAndFlush(new InventoryItem(user, 재료("간장")));
+        inventoryItemRepository.saveAndFlush(new InventoryItem(
+                user,
+                재료("양파"),
+                BigDecimal.ZERO,
+                TODAY
+        ));
+        inventoryItemRepository.saveAndFlush(new InventoryItem(
+                user,
+                재료("달걀"),
+                BigDecimal.ONE,
+                TODAY.plusDays(8)
+        ));
+        inventoryItemRepository.saveAndFlush(new InventoryItem(
+                사용자(),
+                재료("양파"),
+                BigDecimal.ONE,
+                TODAY
+        ));
+
+        assertThat(inventoryService.getPriorityItems(user.getId())).isEmpty();
     }
 
     // 수량과 날짜의 실제 변경에 따른 버전 증가와 숫자 값이 같은 입력의 버전 유지 검증

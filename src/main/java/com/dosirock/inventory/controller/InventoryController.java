@@ -5,6 +5,7 @@ import com.dosirock.global.response.ListResponse;
 import com.dosirock.global.security.AuthenticatedUser;
 import com.dosirock.inventory.dto.InventoryItemResponse;
 import com.dosirock.inventory.dto.InventoryItemUpsertRequest;
+import com.dosirock.inventory.dto.InventoryPriorityItemResponse;
 import com.dosirock.inventory.service.InventoryService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -31,7 +32,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 // 로그인한 사용자의 냉장고 재고 조회와 최종 보유 정보 저장 및 삭제 API
-@Tag(name = "냉장고", description = "내 재고 조회와 최종 보유량 및 소비기한 저장, 재료 삭제")
+@Tag(name = "냉장고", description = "재고와 사용 우선순위 조회, 최종 보유량 및 소비기한 저장, 재료 삭제")
 @SecurityRequirement(name = "bearerAuth")
 @RestController
 @RequestMapping(value = "/api/inventory", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -99,6 +100,51 @@ public class InventoryController {
             @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser user
     ) {
         return CommonResponse.success(ListResponse.of(inventoryService.getItems(user.userId())));
+    }
+
+    // 재료 사용 우선순위 조회: GET /api/inventory/priority
+    @Operation(
+            summary = "재료 사용 우선순위 조회",
+            description = """
+                    - 보유량이 양수이고 소비기한이 한국 날짜 기준 7일 뒤까지인 재료 조회, 지난 날짜 포함
+                    - 소비기한과 재료 분류 및 표시 순서로 정렬
+                    """
+    )
+    @ApiResponse(
+            responseCode = "200",
+            description = "사용 우선순위 조회 성공",
+            useReturnTypeSchema = true,
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    examples = @ExampleObject(value = """
+                            {"success":true,"data":{"items":[
+                            {"ingredientId":1,"name":"양파","quantity":300,"unit":"g",
+                            "expirationDate":"2026-11-16","remainingDays":-2},
+                            {"ingredientId":39,"name":"달걀","quantity":4,"unit":"개",
+                            "expirationDate":"2026-11-25","remainingDays":7}
+                            ],"totalCount":2},"error":null}
+                            """)
+            )
+    )
+    @ApiResponse(
+            responseCode = "401",
+            description = "Access 토큰 누락, 검증 실패 또는 종료된 세션",
+            headers = @Header(
+                    name = HttpHeaders.WWW_AUTHENTICATE,
+                    description = "토큰 미제출 시 Bearer, 토큰 검증 실패 시 invalid_token 포함",
+                    schema = @Schema(type = "string", example = "Bearer error=\"invalid_token\"")
+            ),
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = CommonResponse.class),
+                    examples = @ExampleObject(name = "AUTH_ACCESS_TOKEN_INVALID", value = ACCESS_TOKEN_EXAMPLE)
+            )
+    )
+    @GetMapping("/priority")
+    public CommonResponse<ListResponse<InventoryPriorityItemResponse>> getPriorityItems(
+            @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser user
+    ) {
+        return CommonResponse.success(ListResponse.of(inventoryService.getPriorityItems(user.userId())));
     }
 
     // 재료의 최종 보유 정보 저장: PUT /api/inventory/{ingredientId}
