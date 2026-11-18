@@ -62,7 +62,9 @@ public class EmailVerificationService {
     // HTML 본문의 cid:logo와 인라인 이미지를 연결하는 식별자
     private static final String LOGO_CONTENT_ID = "logo";
 
+    // 회원가입 이메일 락과 인증 이력 저장 및 목적별 최신 이력 조회
     private final EmailVerificationRepository emailVerificationRepository;
+    // 가입 여부 확인과 비밀번호 재설정의 사용자 행 락
     private final UserRepository userRepository;
 
     // SMTP를 통해 인증 메일을 발송하는 Spring 인터페이스
