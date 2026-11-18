@@ -410,7 +410,7 @@ class UserControllerTest {
                 .asInt()).isEqualTo(12000);
         List<String> tags = new ArrayList<>();
         document.path("tags").forEach(tag -> tags.add(tag.path("name").asString()));
-        assertThat(tags).containsExactly("이메일 인증", "회원가입", "로그인/로그아웃", "비밀번호 재설정", "마이페이지", "재료", "헬스 체크");
+        assertThat(tags).containsExactly("이메일 인증", "회원가입", "로그인/로그아웃", "비밀번호 재설정", "마이페이지", "재료", "냉장고", "헬스 체크");
         assertThat(document.path("security").isMissingNode()).isTrue();
         assertThat(document.path("paths").path("/api/health").path("get").has("security")).isFalse();
         assertThat(document.path("paths").path("/api/auth/login").path("post").has("security")).isFalse();

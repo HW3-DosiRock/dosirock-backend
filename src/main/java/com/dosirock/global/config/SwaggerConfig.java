@@ -2,6 +2,7 @@ package com.dosirock.global.config;
 
 import com.dosirock.auth.dto.EmailVerificationConfirmResponse;
 import com.dosirock.ingredient.dto.IngredientResponse;
+import com.dosirock.inventory.dto.InventoryItemResponse;
 import io.swagger.v3.oas.annotations.enums.SecuritySchemeType;
 import io.swagger.v3.oas.annotations.security.SecurityScheme;
 import io.swagger.v3.oas.models.media.Schema;
@@ -26,7 +27,7 @@ public class SwaggerConfig {
 
     // Swagger UI의 태그 노출 순서 커스텀: 유저 플로우 순서로 두고 운영용은 뒤에 배치
     private static final List<String> TAG_ORDER = List.of(
-            "이메일 인증", "회원가입", "로그인/로그아웃", "비밀번호 재설정", "마이페이지", "재료", "헬스 체크"
+            "이메일 인증", "회원가입", "로그인/로그아웃", "비밀번호 재설정", "마이페이지", "재료", "냉장고", "헬스 체크"
     );
 
     // Controller의 @Tag 선언 순서 대신 위에서 커스텀한 순서로 문서 노출
@@ -55,16 +56,20 @@ public class SwaggerConfig {
         };
     }
 
-    // 기본 재료의 null 응답을 허용하도록 보관 방법의 Enum 허용값에도 null 명시
+    // 재료와 냉장고 응답의 기본 재료 보관 방법에 null 허용
     @Bean
     public OpenApiCustomizer ingredientStorageMethodSchema() {
         return openApi -> {
-            Schema<?> schema = openApi.getComponents().getSchemas()
-                    .get(IngredientResponse.class.getSimpleName());
-            if (schema != null) {
-                Schema<?> storageMethod = schema.getProperties().get("storageMethod");
-                // 타입에서 null을 허용해도 enum 목록에 없으면 거부되므로 허용값에도 null 추가
-                storageMethod.addEnumItemObject(null);
+            for (String schemaName : List.of(
+                    IngredientResponse.class.getSimpleName(),
+                    InventoryItemResponse.class.getSimpleName())
+            ) {
+                Schema<?> schema = openApi.getComponents().getSchemas().get(schemaName);
+                if (schema != null) {
+                    Schema<?> storageMethod = schema.getProperties().get("storageMethod");
+                    // 타입에서 null을 허용해도 enum 목록에 없으면 거부되므로 허용값에도 null 추가
+                    storageMethod.addEnumItemObject(null);
+                }
             }
         };
     }

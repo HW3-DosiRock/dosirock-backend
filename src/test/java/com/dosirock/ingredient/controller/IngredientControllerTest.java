@@ -156,7 +156,8 @@ class IngredientControllerTest {
         List<String> tags = new ArrayList<>();
         document.path("tags").forEach(tag -> tags.add(tag.path("name").asString()));
         assertThat(tags.indexOf("재료")).isEqualTo(tags.indexOf("마이페이지") + 1);
-        assertThat(tags.indexOf("헬스 체크")).isEqualTo(tags.indexOf("재료") + 1);
+        assertThat(tags.indexOf("냉장고")).isEqualTo(tags.indexOf("재료") + 1);
+        assertThat(tags.indexOf("헬스 체크")).isEqualTo(tags.indexOf("냉장고") + 1);
 
         JsonNode successContent = operation
                 .path("responses")

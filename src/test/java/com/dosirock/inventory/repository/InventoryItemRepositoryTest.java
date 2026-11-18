@@ -307,6 +307,77 @@ class InventoryItemRepositoryTest {
         assertThat(inventoryItemRepository.findById(saved.getId())).isEmpty();
     }
 
+    // 저장 순서와 무관한 재료 정렬 및 다른 사용자의 재고 제외 검증
+    @Test
+    @DisplayName("사용자별 재고의 재료 순서와 기준 정보 동시 조회")
+    void 사용자별_재고의_재료_순서와_기준_정보_동시_조회() {
+        User user = 사용자();
+        Ingredient first = 재료(IngredientManagementType.QUANTITY);
+        Ingredient second = 재료(IngredientManagementType.QUANTITY);
+        Ingredient basic = 재료(IngredientManagementType.PRESENCE);
+        inventoryItemRepository.save(new InventoryItem(user, second, BigDecimal.ONE, EXPIRATION_DATE));
+        inventoryItemRepository.save(new InventoryItem(user, basic));
+        inventoryItemRepository.save(new InventoryItem(user, first, BigDecimal.TEN, EXPIRATION_DATE));
+        inventoryItemRepository.save(new InventoryItem(사용자(), first, BigDecimal.ONE, EXPIRATION_DATE));
+        inventoryItemRepository.flush();
+        entityManager.clear();
+
+        var found = inventoryItemRepository.findAllByUserIdOrderByIngredientCategoryAscIngredientDisplayOrderAsc(user.getId());
+
+        assertThat(found).allSatisfy(item -> assertThat(entityManager.getEntityManagerFactory()
+                .getPersistenceUnitUtil().isLoaded(item, "ingredient")).isTrue());
+        assertThat(found).extracting(item -> item.getIngredient().getId())
+                .containsExactly(basic.getId(), first.getId(), second.getId());
+    }
+
+    // 같은 재료를 보유한 사용자 사이의 재고 조회 분리 검증
+    @Test
+    @DisplayName("사용자와 재료 조합 조회의 다른 사용자 재고 제외")
+    void 사용자와_재료_조합_조회의_다른_사용자_재고_제외() {
+        InventoryItem saved = 수량_재고();
+        User other = 사용자();
+
+        assertThat(inventoryItemRepository.findByUserIdAndIngredientId(
+                saved.getUser().getId(), saved.getIngredient().getId())).contains(saved);
+        assertThat(inventoryItemRepository.findByUserIdAndIngredientId(
+                other.getId(), saved.getIngredient().getId())).isEmpty();
+        assertThat(inventoryItemRepository.findAllByUserIdOrderByIngredientCategoryAscIngredientDisplayOrderAsc(other.getId())).isEmpty();
+    }
+
+    // 수량과 날짜 변경의 실제 저장 및 같은 숫자 값의 변경 없음 판정 검증
+    @Test
+    @DisplayName("최종 보유량과 소비기한 변경 및 같은 값 재저장 판정")
+    void 최종_보유량과_소비기한_변경_및_같은_값_재저장_판정() {
+        InventoryItem item = 수량_재고();
+        LocalDate changedDate = EXPIRATION_DATE.plusDays(1);
+        assertThat(item.changeQuantity(new BigDecimal("400.5"), changedDate)).isTrue();
+        assertThat(item.changeQuantity(new BigDecimal("400.50"), changedDate)).isFalse();
+        inventoryItemRepository.flush();
+        entityManager.clear();
+
+        InventoryItem found = inventoryItemRepository.findById(item.getId()).orElseThrow();
+        assertThat(found.getQuantity()).isEqualByComparingTo("400.5");
+        assertThat(found.getExpirationDate()).isEqualTo(changedDate);
+    }
+
+    // 잘못된 수량과 날짜 변경 시 엔티티의 기존 값 유지 검증
+    @Test
+    @DisplayName("재고 변경의 정밀도와 필수값 및 관리 방식 검증")
+    void 재고_변경의_정밀도와_필수값_및_관리_방식_검증() {
+        InventoryItem item = 수량_재고();
+        assertThrows(IllegalArgumentException.class,
+                () -> item.changeQuantity(new BigDecimal("300.26"), EXPIRATION_DATE));
+        assertThrows(IllegalArgumentException.class,
+                () -> item.changeQuantity(null, EXPIRATION_DATE));
+        assertThrows(IllegalArgumentException.class,
+                () -> item.changeQuantity(BigDecimal.ONE, null));
+        InventoryItem basic = new InventoryItem(사용자(), 재료(IngredientManagementType.PRESENCE));
+        assertThrows(IllegalArgumentException.class,
+                () -> basic.changeQuantity(BigDecimal.ONE, EXPIRATION_DATE));
+        assertThat(item.getQuantity()).isEqualByComparingTo("300");
+        assertThat(item.getExpirationDate()).isEqualTo(EXPIRATION_DATE);
+    }
+
     // 제약 검증의 기준이 되는 정상 수량 재고 저장
     private InventoryItem 수량_재고() {
         return inventoryItemRepository.saveAndFlush(new InventoryItem(

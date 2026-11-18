@@ -1,14 +1,23 @@
 package com.dosirock.inventory.controller;
 
-import com.dosirock.global.exception.BusinessException;
-import com.dosirock.global.exception.ErrorCode;
 import com.dosirock.global.response.CommonResponse;
 import com.dosirock.global.response.ListResponse;
 import com.dosirock.global.security.AuthenticatedUser;
-import com.dosirock.ingredient.repository.IngredientRepository;
 import com.dosirock.inventory.dto.InventoryItemResponse;
 import com.dosirock.inventory.dto.InventoryItemUpsertRequest;
+import com.dosirock.inventory.service.InventoryService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -21,70 +30,212 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.math.BigDecimal;
-import java.time.LocalDate;
-import java.time.ZoneId;
-import java.util.List;
-
-// [더미] 냉장고 재고 API
-// shortcut: 사용자 공통 고정 응답과 저장 없는 성공 처리, 실제 냉장고 구현 시 교체
+// 로그인한 사용자의 냉장고 재고 조회와 최종 보유 정보 저장 및 삭제 API
+@Tag(name = "냉장고", description = "내 재고 조회와 최종 보유량 및 소비기한 저장, 재료 삭제")
+@SecurityRequirement(name = "bearerAuth")
 @RestController
-@RequiredArgsConstructor
 @RequestMapping(value = "/api/inventory", produces = MediaType.APPLICATION_JSON_VALUE)
+@RequiredArgsConstructor
 public class InventoryController {
 
-    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
-    private final IngredientRepository ingredientRepository;
+    private static final String SUCCESS_EXAMPLE = """
+            {"success":true,"data":null,"error":null}
+            """;
+    private static final String REQUEST_FORMAT_EXAMPLE = """
+            {"success":false,"data":null,"error":{"code":"REQUEST_INVALID_FORMAT",
+            "message":"요청 형식이 올바르지 않습니다.","details":null}}
+            """;
+    private static final String NOT_FOUND_EXAMPLE = """
+            {"success":false,"data":null,"error":{"code":"INGREDIENT_NOT_FOUND",
+            "message":"재료를 찾을 수 없습니다.","details":null}}
+            """;
 
-    // 내 냉장고 재료 목록: GET /api/inventory
+    private static final String ACCESS_TOKEN_EXAMPLE = """
+            {"success":false,"data":null,"error":{"code":"AUTH_ACCESS_TOKEN_INVALID",
+            "message":"인증이 필요합니다. 다시 로그인해 주세요.","details":null}}
+            """;
+
+    private final InventoryService inventoryService;
+
+    // 내 냉장고 재료 목록 조회: GET /api/inventory
+    @Operation(
+            summary = "내 냉장고 조회",
+            description = "재료 분류 코드와 분류 안의 표시 순서로 조회, 재고가 없으면 빈 목록 반환"
+    )
+    @ApiResponse(
+            responseCode = "200",
+            description = "내 냉장고 조회 성공",
+            useReturnTypeSchema = true,
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    examples = @ExampleObject(value = """
+                            {"success":true,"data":{"items":[
+                            {"ingredientId":57,"name":"간장","unit":"ml","managementType":"PRESENCE",
+                            "quantity":null,"expirationDate":null,"present":true,"category":"BASIC",
+                            "decimalPlaces":0,"storageMethod":null,"storageDays":null},
+                            {"ingredientId":1,"name":"양파","unit":"g","managementType":"QUANTITY",
+                            "quantity":300,"expirationDate":"2026-12-02","present":null,"category":"VEGETABLE",
+                            "decimalPlaces":0,"storageMethod":"ROOM_TEMPERATURE","storageDays":14}
+                            ],"totalCount":2},"error":null}
+                            """)
+            )
+    )
+    @ApiResponse(
+            responseCode = "401",
+            description = "Access 토큰 누락, 검증 실패 또는 종료된 세션",
+            headers = @Header(
+                    name = HttpHeaders.WWW_AUTHENTICATE,
+                    description = "토큰 미제출 시 Bearer, 토큰 검증 실패 시 invalid_token 포함",
+                    schema = @Schema(type = "string", example = "Bearer error=\"invalid_token\"")
+            ),
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = CommonResponse.class),
+                    examples = @ExampleObject(name = "AUTH_ACCESS_TOKEN_INVALID", value = ACCESS_TOKEN_EXAMPLE)
+            )
+    )
     @GetMapping
     public CommonResponse<ListResponse<InventoryItemResponse>> getMyItems(
-            @AuthenticationPrincipal AuthenticatedUser user
+            @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser user
     ) {
-        return CommonResponse.success(ListResponse.of(dummyItems()));
+        return CommonResponse.success(ListResponse.of(inventoryService.getItems(user.userId())));
     }
 
-    // 사용자와 관계없이 반환하는 고정 재고 6종
-    private List<InventoryItemResponse> dummyItems() {
-        LocalDate today = LocalDate.now(SEOUL);
-        return List.of(
-                new InventoryItemResponse(1L, "양파", "g", "QUANTITY", new BigDecimal("300"), today.plusDays(14), null),
-                new InventoryItemResponse(25L, "팽이버섯", "g", "QUANTITY", new BigDecimal("150"), today.plusDays(1), null),
-                new InventoryItemResponse(35L, "닭고기", "g", "QUANTITY", new BigDecimal("500"), today.plusDays(2), null),
-                new InventoryItemResponse(39L, "달걀", "개", "QUANTITY", new BigDecimal("4"), today.plusDays(10), null),
-                new InventoryItemResponse(40L, "두부", "g", "QUANTITY", new BigDecimal("300"), today.plusDays(3), null),
-                new InventoryItemResponse(57L, "간장", "ml", "PRESENCE", null, null, true)
-        );
-    }
-
-    // 냉장고에 재료 넣기 (있으면 수정): PUT /api/inventory/{ingredientId}
-    // 본문 업무 검증과 실제 저장 없이 고정 목록의 포함 여부에 따른 상태 코드 반환
+    // 재료의 최종 보유 정보 저장: PUT /api/inventory/{ingredientId}
+    @Operation(
+            summary = "재료 등록과 수정",
+            description = """
+                    - 입력한 최종 보유량으로 대체
+                    - 신규 또는 변경한 소비기한은 한국 날짜 기준 오늘부터 24개월 뒤 달의 말일까지 허용
+                    - 저장된 값과 같은 과거 소비기한 유지 가능
+                    - 수량 0과 미보유 전환은 삭제 API 사용
+                    """
+    )
+    @ApiResponse(
+            responseCode = "201",
+            description = "신규 재료 등록 완료",
+            useReturnTypeSchema = true,
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    examples = @ExampleObject(value = SUCCESS_EXAMPLE)
+            )
+    )
+    @ApiResponse(
+            responseCode = "200",
+            description = "기존 재료 수정 완료",
+            useReturnTypeSchema = true,
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    examples = @ExampleObject(value = SUCCESS_EXAMPLE)
+            )
+    )
+    @ApiResponse(
+            responseCode = "400",
+            description = "입력 검증 또는 요청 형식 오류",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = CommonResponse.class),
+                    examples = {
+                            @ExampleObject(name = "VALIDATION_ERROR", value = """
+                                    {"success":false,"data":null,"error":{"code":"VALIDATION_ERROR",
+                                    "message":"요청 값이 올바르지 않습니다.",
+                                    "details":{"quantity":"재료의 허용 소수 자릿수를 초과했습니다."}}}
+                                    """),
+                            @ExampleObject(name = "REQUEST_INVALID_FORMAT", value = REQUEST_FORMAT_EXAMPLE)
+                    }
+            )
+    )
+    @ApiResponse(
+            responseCode = "404",
+            description = "서비스 재료 목록에 없는 ID",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = CommonResponse.class),
+                    examples = @ExampleObject(name = "INGREDIENT_NOT_FOUND", value = NOT_FOUND_EXAMPLE)
+            )
+    )
+    @ApiResponse(
+            responseCode = "401",
+            description = "Access 토큰 누락, 검증 실패 또는 종료된 세션",
+            headers = @Header(
+                    name = HttpHeaders.WWW_AUTHENTICATE,
+                    description = "토큰 미제출 시 Bearer, 토큰 검증 실패 시 invalid_token 포함",
+                    schema = @Schema(type = "string", example = "Bearer error=\"invalid_token\"")
+            ),
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = CommonResponse.class),
+                    examples = @ExampleObject(name = "AUTH_ACCESS_TOKEN_INVALID", value = ACCESS_TOKEN_EXAMPLE)
+            )
+    )
     @PutMapping(value = "/{ingredientId}", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<CommonResponse<Void>> upsertItem(
-            @AuthenticationPrincipal AuthenticatedUser user,
-            @PathVariable Long ingredientId,
-            @RequestBody InventoryItemUpsertRequest request
+            @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser user,
+            @Parameter(description = "서비스 공통 재료 ID", example = "1") @PathVariable Long ingredientId,
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    content = @Content(examples = {
+                            @ExampleObject(name = "수량 재료", value = "{\"quantity\":300,\"expirationDate\":\"2026-12-02\"}"),
+                            @ExampleObject(name = "기본 재료", value = "{\"present\":true}")
+                    })
+            )
+            @Valid @RequestBody InventoryItemUpsertRequest request
     ) {
-        requireIngredient(ingredientId);
-        boolean exists = dummyItems().stream().anyMatch(item -> item.ingredientId().equals(ingredientId));
-        return ResponseEntity.status(exists ? HttpStatus.OK : HttpStatus.CREATED).body(CommonResponse.noData());
+        boolean created = inventoryService.saveItem(user.userId(), ingredientId, request);
+        return ResponseEntity.status(created ? HttpStatus.CREATED : HttpStatus.OK).body(CommonResponse.noData());
     }
 
-    // 냉장고 재료 삭제 응답: DELETE /api/inventory/{ingredientId}
-    // 더미 목록은 유지하며 유효한 재료의 삭제 요청은 반복해도 200 반환
+    // 내 냉장고의 재료 삭제: DELETE /api/inventory/{ingredientId}
+    @Operation(
+            summary = "재료 삭제",
+            description = "서비스 재료 목록에 있는 ID라면 본인 재고 부재와 반복 삭제도 성공 처리"
+    )
+    @ApiResponse(
+            responseCode = "200",
+            description = "삭제 완료 또는 삭제할 본인 재고 없음",
+            useReturnTypeSchema = true,
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    examples = @ExampleObject(value = SUCCESS_EXAMPLE)
+            )
+    )
+    @ApiResponse(
+            responseCode = "400",
+            description = "재료 ID 형식 오류",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = CommonResponse.class),
+                    examples = @ExampleObject(name = "REQUEST_INVALID_FORMAT", value = REQUEST_FORMAT_EXAMPLE)
+            )
+    )
+    @ApiResponse(
+            responseCode = "404",
+            description = "서비스 재료 목록에 없는 ID",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = CommonResponse.class),
+                    examples = @ExampleObject(name = "INGREDIENT_NOT_FOUND", value = NOT_FOUND_EXAMPLE)
+            )
+    )
+    @ApiResponse(
+            responseCode = "401",
+            description = "Access 토큰 누락, 검증 실패 또는 종료된 세션",
+            headers = @Header(
+                    name = HttpHeaders.WWW_AUTHENTICATE,
+                    description = "토큰 미제출 시 Bearer, 토큰 검증 실패 시 invalid_token 포함",
+                    schema = @Schema(type = "string", example = "Bearer error=\"invalid_token\"")
+            ),
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = CommonResponse.class),
+                    examples = @ExampleObject(name = "AUTH_ACCESS_TOKEN_INVALID", value = ACCESS_TOKEN_EXAMPLE)
+            )
+    )
     @DeleteMapping("/{ingredientId}")
     public CommonResponse<Void> deleteItem(
-            @AuthenticationPrincipal AuthenticatedUser user,
-            @PathVariable Long ingredientId
+            @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser user,
+            @Parameter(description = "서비스 공통 재료 ID", example = "1") @PathVariable Long ingredientId
     ) {
-        requireIngredient(ingredientId);
+        inventoryService.deleteItem(user.userId(), ingredientId);
         return CommonResponse.noData();
-    }
-
-    // 기존 재료 카탈로그의 존재 여부만 확인하는 더미 오류 분기
-    private void requireIngredient(Long ingredientId) {
-        if (!ingredientRepository.existsById(ingredientId)) {
-            throw new BusinessException(ErrorCode.INGREDIENT_NOT_FOUND);
-        }
     }
 }

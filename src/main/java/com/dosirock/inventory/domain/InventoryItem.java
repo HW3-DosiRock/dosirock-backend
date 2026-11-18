@@ -31,7 +31,7 @@ import java.time.LocalDate;
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 
-// 등록 시각과 수정 시각의 자동 기록을 위한 Auditing 적용
+// 재고가 저장되거나 변경되는 시점을 AuditingEntityListener가 감지하도록 연결
 @EntityListeners(AuditingEntityListener.class)
 public class InventoryItem {
 
@@ -77,14 +77,7 @@ public class InventoryItem {
             LocalDate expirationDate
     ) {
         validateCreation(user, ingredient, IngredientManagementType.QUANTITY);
-        if (quantity == null || expirationDate == null) {
-            throw new IllegalArgumentException("수량 관리 재료의 보유량과 소비기한은 필수입니다.");
-        }
-        // 끝자리 0을 제외한 소수 자릿수 비교, 입력 수량은 그대로 유지
-        int decimalPlaces = Math.max(quantity.stripTrailingZeros().scale(), 0);
-        if (decimalPlaces > ingredient.getDecimalPlaces()) {
-            throw new IllegalArgumentException("재료의 허용 소수 자릿수를 초과한 수량입니다.");
-        }
+        validateQuantity(ingredient, quantity, expirationDate);
         this.user = user;
         this.ingredient = ingredient;
         this.quantity = quantity;
@@ -97,6 +90,33 @@ public class InventoryItem {
         validateCreation(user, ingredient, IngredientManagementType.PRESENCE);
         this.user = user;
         this.ingredient = ingredient;
+    }
+
+    // 최종 보유량과 소비기한의 동시 변경, 같은 값이면 변경 없이 false 반환
+    public boolean changeQuantity(BigDecimal quantity, LocalDate expirationDate) {
+        if (ingredient.getManagementType() != IngredientManagementType.QUANTITY) {
+            throw new IllegalArgumentException("수량 관리 재료의 보유량만 변경할 수 있습니다.");
+        }
+        validateQuantity(ingredient, quantity, expirationDate);
+        // 숫자 값이 같은 300과 300.0은 동일한 보유량으로 판단
+        if (this.quantity.compareTo(quantity) == 0 && this.expirationDate.equals(expirationDate)) {
+            return false;
+        }
+        this.quantity = quantity;
+        this.expirationDate = expirationDate;
+        return true;
+    }
+
+    // 생성과 변경에 공통 적용할 수량 필수값과 재료별 정밀도 검증
+    private static void validateQuantity(Ingredient ingredient, BigDecimal quantity, LocalDate expirationDate) {
+        if (quantity == null || expirationDate == null) {
+            throw new IllegalArgumentException("수량 관리 재료의 보유량과 소비기한은 필수입니다.");
+        }
+        // 끝자리 0을 제외한 소수 자릿수 비교, 입력 수량은 그대로 유지
+        int decimalPlaces = Math.max(quantity.stripTrailingZeros().scale(), 0);
+        if (decimalPlaces > ingredient.getDecimalPlaces()) {
+            throw new IllegalArgumentException("재료의 허용 소수 자릿수를 초과한 수량입니다.");
+        }
     }
 
     // 재고 생성의 필수 연관과 생성 경로별 관리 방식 검증
