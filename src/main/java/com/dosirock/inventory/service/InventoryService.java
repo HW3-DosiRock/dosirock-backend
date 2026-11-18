@@ -10,7 +10,7 @@ import com.dosirock.inventory.dto.InventoryItemResponse;
 import com.dosirock.inventory.dto.InventoryItemUpsertRequest;
 import com.dosirock.inventory.repository.InventoryItemRepository;
 import com.dosirock.user.domain.User;
-import com.dosirock.user.repository.UserRepository;
+import com.dosirock.user.service.UserService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,6 +22,7 @@ import java.time.ZoneId;
 import java.time.temporal.TemporalAdjusters;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 // 로그인한 사용자의 냉장고 조회와 최종 보유 정보 저장 및 삭제
 @Service
@@ -35,8 +36,8 @@ public class InventoryService {
     private final InventoryItemRepository inventoryItemRepository;
     // 공통 재료의 존재 여부와 관리 기준 조회
     private final IngredientRepository ingredientRepository;
-    // 신규 재고와 연결할 사용자 조회
-    private final UserRepository userRepository;
+    // 재고와 연결할 사용자 조회, 변경 순서 보장을 위한 행 락과 현재 세션 확인
+    private final UserService userService;
     // 소비기한 입력 범위의 한국 날짜 판정용 Clock
     private final Clock clock;
 
@@ -50,9 +51,13 @@ public class InventoryService {
 
     // 최종 보유 정보의 신규 등록 또는 수정, 신규 등록이면 true 반환
     @Transactional
-    public boolean saveItem(Long userId, Long ingredientId, InventoryItemUpsertRequest request) {
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.AUTH_ACCESS_TOKEN_INVALID));
+    public boolean saveItem(
+            Long userId,
+            UUID sessionId,
+            Long ingredientId,
+            InventoryItemUpsertRequest request
+    ) {
+        User user = userService.lockCurrentSessionUser(userId, sessionId);
         Ingredient ingredient = findIngredient(ingredientId);
         InventoryItem existing = inventoryItemRepository.findByUserIdAndIngredientId(userId, ingredientId)
                 .orElse(null);
@@ -61,7 +66,10 @@ public class InventoryService {
         if (ingredient.getManagementType() == IngredientManagementType.QUANTITY) {
             validateQuantityRequest(ingredient, existing, request);
             if (existing != null) {
-                existing.changeQuantity(request.quantity(), request.expirationDate());
+                // 수량과 날짜가 실제로 달라진 경우에만 재고 변경 버전 증가
+                if (existing.changeQuantity(request.quantity(), request.expirationDate())) {
+                    user.increaseInventoryVersion();
+                }
                 return false;
             }
             inventoryItemRepository.save(new InventoryItem(
@@ -77,15 +85,21 @@ public class InventoryService {
             }
             inventoryItemRepository.save(new InventoryItem(user, ingredient));
         }
+        // 신규 재고와 변경 버전의 단일 트랜잭션 반영
+        user.increaseInventoryVersion();
         return true;
     }
 
     // 유효한 재료의 본인 재고 삭제, 재고 부재와 반복 삭제도 정상 처리
     @Transactional
-    public void deleteItem(Long userId, Long ingredientId) {
+    public void deleteItem(Long userId, UUID sessionId, Long ingredientId) {
+        User user = userService.lockCurrentSessionUser(userId, sessionId);
         findIngredient(ingredientId);
         inventoryItemRepository.findByUserIdAndIngredientId(userId, ingredientId)
-                .ifPresent(inventoryItemRepository::delete);
+                .ifPresent(item -> {
+                    inventoryItemRepository.delete(item);
+                    user.increaseInventoryVersion();
+                });
     }
 
     // 미등록 재료 ID를 저장과 삭제에 공통 적용하는 404 응답으로 변환

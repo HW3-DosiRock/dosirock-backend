@@ -180,7 +180,12 @@ public class InventoryController {
             )
             @Valid @RequestBody InventoryItemUpsertRequest request
     ) {
-        boolean created = inventoryService.saveItem(user.userId(), ingredientId, request);
+        boolean created = inventoryService.saveItem(
+                user.userId(),
+                user.sessionId(),
+                ingredientId,
+                request
+        );
         return ResponseEntity.status(created ? HttpStatus.CREATED : HttpStatus.OK).body(CommonResponse.noData());
     }
 
@@ -235,7 +240,7 @@ public class InventoryController {
             @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser user,
             @Parameter(description = "서비스 공통 재료 ID", example = "1") @PathVariable Long ingredientId
     ) {
-        inventoryService.deleteItem(user.userId(), ingredientId);
+        inventoryService.deleteItem(user.userId(), user.sessionId(), ingredientId);
         return CommonResponse.noData();
     }
 }

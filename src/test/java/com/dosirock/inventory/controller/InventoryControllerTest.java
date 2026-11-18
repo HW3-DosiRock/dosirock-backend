@@ -1,6 +1,7 @@
 package com.dosirock.inventory.controller;
 
 import com.dosirock.auth.dto.LoginRequest;
+import com.dosirock.auth.repository.RefreshTokenRepository;
 import com.dosirock.auth.service.AuthService;
 import com.dosirock.ingredient.domain.Ingredient;
 import com.dosirock.ingredient.repository.IngredientRepository;
@@ -14,14 +15,17 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.invocation.InvocationOnMock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,14 +39,20 @@ import java.time.LocalDate;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.nullValue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -69,6 +79,10 @@ class InventoryControllerTest {
     private InventoryItemRepository inventoryItemRepository;
     @Autowired
     private PasswordEncoder passwordEncoder;
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+    @MockitoSpyBean
+    private RefreshTokenRepository refreshTokenRepository;
     // JWT 필터의 세션 검증과 소비기한 검증에 같은 시각 적용
     @MockitoBean
     private Clock clock;
@@ -88,6 +102,44 @@ class InventoryControllerTest {
                 NOW
         ));
         authorization = "Bearer " + authService.login(new LoginRequest(user.getEmail(), password)).accessToken();
+    }
+
+    // 필터 인증 직후 종료된 세션의 저장과 삭제 거부 및 기존 재고와 버전 유지 검증
+    @ParameterizedTest
+    @ValueSource(strings = {"PUT", "DELETE"})
+    @DisplayName("필터 인증 후 종료된 세션의 재고 변경 거부와 상태 유지")
+    void 필터_인증_후_종료된_세션의_재고_변경_거부와_상태_유지(String method) throws Exception {
+        Ingredient ingredient = 재료("양파");
+        Long ingredientId = ingredient.getId();
+        inventoryItemRepository.saveAndFlush(new InventoryItem(user, ingredient,
+                new BigDecimal("100"), EXPIRATION_DATE));
+        UUID sessionId = refreshTokenRepository.findByUserId(user.getId()).orElseThrow().getSessionId();
+        AtomicBoolean filterCheck = new AtomicBoolean(true);
+        doAnswer(invocation -> {
+            boolean exists = 현재_세션_원본_조회(invocation);
+            if (filterCheck.getAndSet(false)) {
+                jdbcTemplate.update("DELETE FROM refresh_tokens WHERE user_id = ?", user.getId());
+            }
+            return exists;
+        }).when(refreshTokenRepository).existsByUserIdAndSessionIdAndExpiresAtAfter(
+                eq(user.getId()), eq(sessionId), any(Instant.class));
+
+        mockMvc.perform(request(HttpMethod.valueOf(method), "/api/inventory/{ingredientId}", ingredientId)
+                        .header(HttpHeaders.AUTHORIZATION, authorization)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(method.equals("PUT") ? "{\"quantity\":200,\"expirationDate\":\"2026-12-03\"}" : ""))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error.code").value("AUTH_ACCESS_TOKEN_INVALID"))
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer error=\"invalid_token\""));
+        assertThat(filterCheck).isFalse();
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT quantity FROM inventory_items WHERE user_id = ? AND ingredient_id = ?",
+                BigDecimal.class, user.getId(), ingredientId)).isEqualByComparingTo("100");
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT expiration_date FROM inventory_items WHERE user_id = ? AND ingredient_id = ?",
+                LocalDate.class, user.getId(), ingredientId)).isEqualTo(EXPIRATION_DATE);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT inventory_version FROM users WHERE id = ?", Long.class, user.getId())).isZero();
     }
 
     // 더미 고정 목록 대신 실제 재고가 없는 사용자의 빈 목록 검증
@@ -290,27 +342,34 @@ class InventoryControllerTest {
         String documentBody = mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         JsonNode document = objectMapper.readTree(documentBody);
-        JsonNode getOperation = document.path("paths")
+        JsonNode getOperation = document
+                .path("paths")
                 .path("/api/inventory")
                 .path("get");
-        JsonNode putOperation = document.path("paths")
+        JsonNode putOperation = document
+                .path("paths")
                 .path("/api/inventory/{ingredientId}")
                 .path("put");
-        JsonNode deleteOperation = document.path("paths")
+        JsonNode deleteOperation = document
+                .path("paths")
                 .path("/api/inventory/{ingredientId}")
                 .path("delete");
         for (JsonNode operation : new JsonNode[]{getOperation, putOperation, deleteOperation}) {
             assertThat(operation.path("tags").get(0).asString()).isEqualTo("냉장고");
             assertThat(operation.path("security").get(0).has("bearerAuth")).isTrue();
             assertThat(operation.path("responses").has("401")).isTrue();
-            JsonNode unauthorized = operation.path("responses").path("401");
+            JsonNode unauthorized = operation
+                    .path("responses")
+                    .path("401");
             assertThat(unauthorized.path("headers").has("WWW-Authenticate")).isTrue();
-            JsonNode errorExample = unauthorized.path("content")
+            JsonNode errorExample = unauthorized
+                    .path("content")
                     .path("application/json")
                     .path("examples")
                     .path("AUTH_ACCESS_TOKEN_INVALID")
                     .path("value");
-            assertThat(errorExample.path("error")
+            assertThat(errorExample
+                    .path("error")
                     .path("code")
                     .asString())
                     .isEqualTo("AUTH_ACCESS_TOKEN_INVALID");
@@ -320,18 +379,36 @@ class InventoryControllerTest {
         assertThat(putOperation.path("responses").has("400")).isTrue();
         assertThat(putOperation.path("responses").has("404")).isTrue();
         assertThat(deleteOperation.path("responses").has("404")).isTrue();
-        JsonNode schemas = document.path("components").path("schemas");
-        assertThat(필드명(schemas.path("InventoryItemUpsertRequest").path("properties")))
+        JsonNode schemas = document
+                .path("components")
+                .path("schemas");
+        assertThat(필드명(schemas
+                .path("InventoryItemUpsertRequest")
+                .path("properties")))
                 .containsExactlyInAnyOrder("quantity", "expirationDate", "present");
         저장_요청(재료("간장").getId(), "{\"present\":true}").andExpect(status().isCreated());
         JsonNode response = objectMapper.readTree(목록_조회().andReturn().getResponse().getContentAsString());
-        assertThat(필드명(response.path("data").path("items").get(0)))
-                .containsExactlyInAnyOrderElementsOf(필드명(schemas.path("InventoryItemResponse").path("properties")));
+        assertThat(필드명(response
+                .path("data")
+                .path("items").get(0)))
+                .containsExactlyInAnyOrderElementsOf(필드명(schemas
+                        .path("InventoryItemResponse")
+                        .path("properties")));
         boolean nullAllowed = false;
-        for (JsonNode value : schemas.path("InventoryItemResponse").path("properties").path("storageMethod").path("enum")) {
+        for (JsonNode value : schemas
+                .path("InventoryItemResponse")
+                .path("properties")
+                .path("storageMethod")
+                .path("enum")) {
             nullAllowed |= value.isNull();
         }
         assertThat(nullAllowed).isTrue();
+    }
+
+    // 세션 조회 조건 재작성 없이 Spring Data 프록시의 실제 조회에 위임
+    private boolean 현재_세션_원본_조회(InvocationOnMock invocation) throws Throwable {
+        return (boolean) mockingDetails(refreshTokenRepository)
+                .getMockCreationSettings().getDefaultAnswer().answer(invocation);
     }
 
     // 인증된 사용자의 목록 조회 요청
