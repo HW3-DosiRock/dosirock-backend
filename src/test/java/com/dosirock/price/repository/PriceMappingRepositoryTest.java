@@ -286,6 +286,28 @@ class PriceMappingRepositoryTest {
         assertThat(found.getId()).isEqualTo(expected.getId());
     }
 
+    // 초기 데이터와 요청 범위 밖 매핑을 제외하고 지정한 재료들의 매핑만 반환하는지 확인
+    @Test
+    @DisplayName("재료 ID 목록의 대표 가격 매핑 일괄 조회")
+    void 재료_ID_목록의_대표_가격_매핑_일괄_조회() {
+        Ingredient firstIngredient = 재료();
+        Ingredient secondIngredient = 재료();
+        Ingredient withoutMapping = 재료();
+        PriceMapping first = priceMappingRepository.saveAndFlush(매핑(firstIngredient, PriceSource.AT));
+        PriceMapping second = priceMappingRepository.saveAndFlush(매핑(secondIngredient, PriceSource.KAPE));
+        priceMappingRepository.saveAndFlush(매핑(재료(), PriceSource.AT));
+        entityManager.clear();
+
+        assertThat(priceMappingRepository.findAllByIngredientIdIn(List.of(
+                firstIngredient.getId(),
+                secondIngredient.getId(),
+                withoutMapping.getId()
+        )))
+                .extracting(PriceMapping::getId)
+                .containsExactlyInAnyOrder(first.getId(), second.getId());
+        assertThat(priceMappingRepository.findAllByIngredientIdIn(List.of(withoutMapping.getId()))).isEmpty();
+    }
+
     // 하나의 출처를 지정해 해당 출처의 모든 매핑만 반환하는지 확인
     @ParameterizedTest
     @EnumSource(PriceSource.class)
