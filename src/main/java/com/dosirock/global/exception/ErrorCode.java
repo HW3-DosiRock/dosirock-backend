@@ -74,6 +74,9 @@ public enum ErrorCode {
     // 유효한 동일 요청 키에 처음 처리한 내용과 다른 요청 제출
     IDEMPOTENCY_KEY_CONFLICT(HttpStatus.CONFLICT, "같은 요청 키로 다른 내용을 처리할 수 없습니다. 새 요청 키를 사용해 주세요."),
 
+    // 한국 날짜 기준 하루 전체 제안 이용 횟수 소진
+    MEALPLAN_DAILY_LIMIT_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS, "오늘의 제안 이용 횟수를 모두 사용했습니다. 내일 다시 시도해 주세요."),
+
     // 반환값 검증 실패 또는 예상하지 못한 서버 오류
     INTERNAL_SERVER_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버 오류가 발생했습니다.");
 
