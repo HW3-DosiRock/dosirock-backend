@@ -2,10 +2,10 @@ package com.dosirock.mealplan.dto;
 
 import com.dosirock.mealplan.domain.MealPlanStatus;
 
-// 이번 주 탭을 열 때 받는 응답: 앱은 이 값만 보고 화면을 고른다
+// 이번 주 탭 진입 시 받는 계획 조회 응답
 public record CurrentMealPlanResponse(
-        boolean hasInventory,     // false면 앱: 재료 없음 화면
-        MealPlanStatus status,    // NONE / GENERATING / READY
-        MealPlanResponse plan     // READY일 때만 있음, 나머지는 null
+        boolean hasInventory,     // 냉장고 재료 보유 여부, false면 재료 등록 안내 대상
+        MealPlanStatus status,    // 계획 조회 상태, NONE / GENERATING / READY만 사용
+        MealPlanResponse plan     // 계획 내용, READY가 아니면 null
 ) {
 }
