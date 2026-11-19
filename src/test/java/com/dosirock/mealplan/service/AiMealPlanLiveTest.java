@@ -33,8 +33,6 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.spy;
 
 // 실행 조건: 실행 환경변수에 RUN_OPENAI_LIVE_TESTS=true 설정, 실제 유료 API 호출
-// 인증 설정: OPENAI_API_KEY와 OPENAI_MODEL은 환경변수 또는 .env에서 읽기
-// 작업 디렉터리: 프로젝트 루트, 호출 결과는 build/ai-live에 저장
 
 // 명시적 실행 조건에서만 유료 호출하는 생성 흐름 검증과 비공개 결과 기록
 class AiMealPlanLiveTest {
