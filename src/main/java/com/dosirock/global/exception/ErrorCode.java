@@ -71,6 +71,9 @@ public enum ErrorCode {
     // 발송 후 60초 이전의 재발송 요청
     AUTH_VERIFICATION_RESEND_TOO_SOON(HttpStatus.TOO_MANY_REQUESTS, "인증 코드는 잠시 후 다시 요청할 수 있습니다."),
 
+    // 유효한 동일 요청 키에 처음 처리한 내용과 다른 요청 제출
+    IDEMPOTENCY_KEY_CONFLICT(HttpStatus.CONFLICT, "같은 요청 키로 다른 내용을 처리할 수 없습니다. 새 요청 키를 사용해 주세요."),
+
     // 반환값 검증 실패 또는 예상하지 못한 서버 오류
     INTERNAL_SERVER_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버 오류가 발생했습니다.");
 
