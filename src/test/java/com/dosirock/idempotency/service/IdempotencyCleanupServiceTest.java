@@ -80,7 +80,7 @@ class IdempotencyCleanupServiceTest {
     private IdempotencyKey 기록_저장(User user, Instant expiresAt) {
         return idempotencyKeyRepository.saveAndFlush(new IdempotencyKey(
                 user,
-                IdempotencyOperation.INVENTORY_BULK_UPSERT,
+                IdempotencyOperation.INVENTORY_ITEMS_UPSERT,
                 UUID.randomUUID(),
                 "a".repeat(64),
                 BODY,

@@ -25,12 +25,13 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-// 실제 PostgreSQL의 재고 저장과 조회, 관리 방식과 수량 정밀도 및 DB 제약 검증
+// 실제 PostgreSQL의 재고 저장과 조회, 우선순위와 요청 범위 조회, 관리 방식과 수량 정밀도 및 DB 제약 검증
 @SpringBootTest
 @Transactional // 테스트 사용자와 재료, 재고만 롤백하고 기존 초기 데이터 유지
 class InventoryItemRepositoryTest {
@@ -465,6 +466,34 @@ class InventoryItemRepositoryTest {
         assertThat(inventoryItemRepository.findPriorityItems(user.getId(), EXPIRATION_DATE))
                 .extracting(item -> item.getIngredient().getId())
                 .containsExactly(mushroom.getId(), first.getId(), second.getId());
+    }
+
+    // 요청한 재료 범위와 사용자에 해당하는 재고 및 재료 정보 동시 조회 검증
+    @Test
+    @DisplayName("일괄 저장 대상 재고의 사용자와 재료 범위 및 재료 정보 조회")
+    void 일괄_저장_대상_재고의_사용자와_재료_범위_및_재료_정보_조회() {
+        User user = 사용자();
+        User other = 사용자();
+        Ingredient requested = 재료(IngredientManagementType.QUANTITY);
+        Ingredient outside = 재료(IngredientManagementType.PRESENCE);
+        InventoryItem expected = inventoryItemRepository.saveAndFlush(new InventoryItem(
+                user, requested, BigDecimal.TEN, EXPIRATION_DATE
+        ));
+        inventoryItemRepository.saveAndFlush(new InventoryItem(user, outside));
+        inventoryItemRepository.saveAndFlush(new InventoryItem(other, requested, BigDecimal.ONE, EXPIRATION_DATE));
+        entityManager.clear();
+
+        List<InventoryItem> found = inventoryItemRepository.findAllByUserIdAndIngredientIdIn(
+                user.getId(), List.of(requested.getId())
+        );
+
+        assertThat(found).extracting(InventoryItem::getId).containsExactly(expected.getId());
+        assertThat(entityManager.getEntityManagerFactory().getPersistenceUnitUtil()
+                .isLoaded(found.get(0), "ingredient")).isTrue();
+        assertThat(found.get(0).getIngredient().getName()).isEqualTo(requested.getName());
+        assertThat(inventoryItemRepository.findAllByUserIdAndIngredientIdIn(user.getId(), List.of())).isEmpty();
+        assertThat(inventoryItemRepository.findAllByUserIdAndIngredientIdIn(other.getId(), List.of(outside.getId())))
+                .isEmpty();
     }
 
     // 제약 검증의 기준이 되는 정상 수량 재고 저장

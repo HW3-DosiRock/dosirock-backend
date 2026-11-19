@@ -4,11 +4,15 @@ import com.dosirock.auth.domain.RefreshToken;
 import com.dosirock.auth.repository.RefreshTokenRepository;
 import com.dosirock.global.exception.BusinessException;
 import com.dosirock.global.exception.ErrorCode;
+import com.dosirock.idempotency.domain.IdempotencyKey;
+import com.dosirock.idempotency.domain.IdempotencyOperation;
+import com.dosirock.idempotency.repository.IdempotencyKeyRepository;
 import com.dosirock.ingredient.domain.Ingredient;
 import com.dosirock.ingredient.repository.IngredientRepository;
 import com.dosirock.inventory.domain.InventoryItem;
 import com.dosirock.inventory.dto.InventoryItemResponse;
 import com.dosirock.inventory.dto.InventoryItemUpsertRequest;
+import com.dosirock.inventory.dto.InventoryItemsUpsertRequest;
 import com.dosirock.inventory.repository.InventoryItemRepository;
 import com.dosirock.user.domain.User;
 import com.dosirock.user.repository.UserRepository;
@@ -31,6 +35,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -43,14 +48,21 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mockingDetails;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-// 실제 DB의 재고 저장과 입력 검증, 변경 버전과 동시 처리 및 세션 재확인 검증
+// 실제 PostgreSQL에서 재고와 사용 우선순위 조회, 입력 검증과 변경 버전, 동시 처리와 재요청 및 세션 재확인 검증
 @SpringBootTest
 class InventoryServiceTest {
 
@@ -62,10 +74,12 @@ class InventoryServiceTest {
 
     @Autowired
     private InventoryService inventoryService;
-    @Autowired
+    @MockitoSpyBean
     private InventoryItemRepository inventoryItemRepository;
-    @Autowired
+    @MockitoSpyBean
     private IngredientRepository ingredientRepository;
+    @Autowired
+    private IdempotencyKeyRepository idempotencyKeyRepository;
     @MockitoSpyBean
     private UserRepository userRepository;
     @Autowired
@@ -577,6 +591,343 @@ class InventoryServiceTest {
             executor.shutdownNow();
             executor.awaitTermination(5, TimeUnit.SECONDS);
         }
+    }
+
+    // 요청에 없는 재고를 유지하고 신규와 수정 및 기본 재료 저장의 버전 한 번 증가 검증
+    @Test
+    @DisplayName("최종 보유 정보 일괄 저장과 변경 없는 저장의 버전 유지")
+    void 최종_보유_정보_일괄_저장과_변경_없는_저장의_버전_유지() {
+        inventoryService.saveItem(user.getId(), sessionId, 재료("양파").getId(), 수량_요청("200", EXPIRATION_DATE));
+        inventoryService.saveItem(user.getId(), sessionId, 재료("달걀").getId(), 수량_요청("2", EXPIRATION_DATE));
+        InventoryItemsUpsertRequest request = new InventoryItemsUpsertRequest(List.of(
+                일괄_수량_항목("양파", "300", EXPIRATION_DATE),
+                일괄_수량_항목("당근", "100", EXPIRATION_DATE),
+                new InventoryItemsUpsertRequest.Item(재료("간장").getId(), null, null, true)
+        ));
+
+        String body = inventoryService.saveItems(user.getId(), sessionId, UUID.randomUUID(), request);
+
+        assertThat(body).isEqualTo("{\"success\":true,\"data\":null,\"error\":null}");
+        assertThat(inventoryService.getItems(user.getId())).hasSize(4);
+        assertThat(재고("양파").getQuantity()).isEqualByComparingTo("300");
+        assertThat(재고("당근").getQuantity()).isEqualByComparingTo("100");
+        assertThat(재고("간장").getQuantity()).isNull();
+        assertThat(재고("간장").getExpirationDate()).isNull();
+        assertThat(재고("달걀").getQuantity()).isEqualByComparingTo("2");
+        assertThat(변경_버전()).isEqualTo(3);
+        inventoryService.saveItems(user.getId(), sessionId, UUID.randomUUID(), request);
+        assertThat(변경_버전()).isEqualTo(3);
+        assertThat(요청_기록_수()).isEqualTo(2);
+    }
+
+    // 일괄 조회와 원래 순서 보존, 정규화된 재요청의 이후 수정값 및 과거 날짜 유지 검증
+    @Test
+    @DisplayName("항목 순서와 수량 표현이 다른 늦은 재요청의 이전 성공 응답 반환")
+    void 항목_순서와_수량_표현이_다른_늦은_재요청의_이전_성공_응답_반환() {
+        InventoryItemsUpsertRequest.Item onion = 일괄_수량_항목("양파", "300", TODAY);
+        InventoryItemsUpsertRequest.Item soy = new InventoryItemsUpsertRequest.Item(재료("간장").getId(), null, null, true);
+        List<InventoryItemsUpsertRequest.Item> original = new ArrayList<>(List.of(soy, onion));
+        UUID key = UUID.randomUUID();
+        clearInvocations(ingredientRepository);
+        clearInvocations(inventoryItemRepository);
+
+        String first = inventoryService.saveItems(user.getId(), sessionId, key, new InventoryItemsUpsertRequest(original));
+
+        assertThat(original).containsExactly(soy, onion);
+        verify(ingredientRepository, times(1)).findAllById(any());
+        verify(ingredientRepository, never()).findById(any());
+        verify(inventoryItemRepository, times(1)).findAllByUserIdAndIngredientIdIn(eq(user.getId()), any());
+        inventoryService.saveItem(user.getId(), sessionId, onion.ingredientId(), 수량_요청("500", EXPIRATION_DATE));
+        세션_만료_연장();
+        when(clock.instant()).thenReturn(NOW.plus(Duration.ofDays(1)));
+
+        String repeated = inventoryService.saveItems(user.getId(), sessionId, key, new InventoryItemsUpsertRequest(List.of(
+                new InventoryItemsUpsertRequest.Item(onion.ingredientId(), new BigDecimal("300.00"), TODAY, null),
+                soy
+        )));
+
+        assertThat(repeated).isEqualTo(first);
+        assertThat(재고("양파").getQuantity()).isEqualByComparingTo("500");
+        assertThat(재고("양파").getExpirationDate()).isEqualTo(EXPIRATION_DATE);
+        assertThat(변경_버전()).isEqualTo(2);
+        assertThat(요청_기록_수()).isEqualTo(1);
+        verify(ingredientRepository, times(1)).findAllById(any());
+        verify(inventoryItemRepository, times(1)).findAllByUserIdAndIngredientIdIn(eq(user.getId()), any());
+    }
+
+    // 내용 변경을 업무 검증 전에 거부하고 최초 저장값과 성공 기록 유지 검증
+    @ParameterizedTest
+    @ValueSource(strings = {"수량", "날짜", "보유"})
+    @DisplayName("같은 요청 키의 수량과 날짜 및 보유 여부 변경 거부")
+    void 같은_요청_키의_수량과_날짜_및_보유_여부_변경_거부(String field) {
+        InventoryItemsUpsertRequest.Item onion = 일괄_수량_항목("양파", "300", EXPIRATION_DATE);
+        InventoryItemsUpsertRequest.Item soy = new InventoryItemsUpsertRequest.Item(재료("간장").getId(), null, null, true);
+        UUID key = UUID.randomUUID();
+        inventoryService.saveItems(user.getId(), sessionId, key, new InventoryItemsUpsertRequest(List.of(onion, soy)));
+        InventoryItemsUpsertRequest changed = new InventoryItemsUpsertRequest(List.of(
+                new InventoryItemsUpsertRequest.Item(
+                        onion.ingredientId(),
+                        field.equals("수량") ? new BigDecimal("500") : onion.quantity(),
+                        field.equals("날짜") ? EXPIRATION_DATE.plusDays(1) : EXPIRATION_DATE,
+                        null
+                ),
+                new InventoryItemsUpsertRequest.Item(soy.ingredientId(), null, null, !field.equals("보유"))
+        ));
+
+        BusinessException error = assertThrows(BusinessException.class,
+                () -> inventoryService.saveItems(user.getId(), sessionId, key, changed));
+
+        assertThat(error.getErrorCode()).isEqualTo(ErrorCode.IDEMPOTENCY_KEY_CONFLICT);
+        assertThat(재고("양파").getQuantity()).isEqualByComparingTo("300");
+        assertThat(변경_버전()).isEqualTo(1);
+        assertThat(요청_기록_수()).isEqualTo(1);
+    }
+
+    // 앞 항목의 저장까지 롤백하고 잘못된 항목의 원래 위치 안내 및 수정 후 같은 키 재시도 검증
+    @ParameterizedTest
+    @CsvSource(nullValues = "NULL", textBlock = """
+            양파, NULL, 2026-12-02, NULL, quantity
+            양파, 300.26, 2026-12-02, NULL, quantity
+            양파, 100, NULL, NULL, expirationDate
+            양파, 100, 2026-12-02, false, present
+            간장, NULL, NULL, false, present
+            간장, 1, NULL, true, quantity
+            간장, NULL, 2026-12-02, true, expirationDate
+            """)
+    @DisplayName("일괄 저장 입력 오류의 항목 위치와 전체 롤백 및 같은 키 재시도")
+    void 일괄_저장_입력_오류의_항목_위치와_전체_롤백_및_같은_키_재시도(
+            String name,
+            BigDecimal quantity,
+            LocalDate date,
+            Boolean present,
+            String field
+    ) {
+        UUID key = UUID.randomUUID();
+        InventoryItemsUpsertRequest.Item first = 일괄_수량_항목("당근", "100", EXPIRATION_DATE);
+        Long id = 재료(name).getId();
+        InventoryItemsUpsertRequest request = new InventoryItemsUpsertRequest(List.of(
+                first, new InventoryItemsUpsertRequest.Item(id, quantity, date, present)
+        ));
+
+        BusinessException error = assertThrows(BusinessException.class,
+                () -> inventoryService.saveItems(user.getId(), sessionId, key, request));
+
+        assertThat(error.getErrorCode()).isEqualTo(ErrorCode.VALIDATION_ERROR);
+        assertThat(((Map<?, ?>) error.getDetails()).containsKey("items[1]." + field)).isTrue();
+        assertThat(inventoryService.getItems(user.getId())).isEmpty();
+        assertThat(변경_버전()).isZero();
+        assertThat(요청_기록_수()).isZero();
+        InventoryItemsUpsertRequest.Item corrected = name.equals("간장")
+                ? new InventoryItemsUpsertRequest.Item(id, null, null, true)
+                : new InventoryItemsUpsertRequest.Item(id, BigDecimal.ONE, EXPIRATION_DATE, null);
+        inventoryService.saveItems(user.getId(), sessionId, key, new InventoryItemsUpsertRequest(List.of(first, corrected)));
+        assertThat(inventoryService.getItems(user.getId())).hasSize(2);
+        assertThat(변경_버전()).isEqualTo(1);
+    }
+
+    // 중복과 미등록 재료를 저장 전에 거부하고 성공 기록을 남기지 않는지 검증
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("일괄 저장의 중복과 미등록 재료 ID 거부")
+    void 일괄_저장의_중복과_미등록_재료_ID_거부(boolean duplicate) {
+        InventoryItemsUpsertRequest.Item first = 일괄_수량_항목("양파", "100", EXPIRATION_DATE);
+        InventoryItemsUpsertRequest request = new InventoryItemsUpsertRequest(List.of(
+                first,
+                new InventoryItemsUpsertRequest.Item(
+                        duplicate ? first.ingredientId() : -1L,
+                        BigDecimal.ONE,
+                        EXPIRATION_DATE,
+                        null
+                )
+        ));
+
+        BusinessException error = assertThrows(BusinessException.class,
+                () -> inventoryService.saveItems(user.getId(), sessionId, UUID.randomUUID(), request));
+
+        assertThat(error.getErrorCode()).isEqualTo(duplicate ? ErrorCode.VALIDATION_ERROR : ErrorCode.INGREDIENT_NOT_FOUND);
+        assertThat(((Map<?, ?>) error.getDetails()).get("items[1].ingredientId"))
+                .isEqualTo(duplicate ? "같은 재료를 중복으로 입력할 수 없습니다." : "등록되지 않은 재료입니다.");
+        assertThat(inventoryService.getItems(user.getId())).isEmpty();
+        assertThat(변경_버전()).isZero();
+        assertThat(요청_기록_수()).isZero();
+    }
+
+    // 만료된 키는 새 내용의 요청으로 처리하고 사용자 변경 감지를 유지하는지 검증
+    @Test
+    @DisplayName("보관 만료 키의 새 요청 처리와 재고 및 버전 반영")
+    void 보관_만료_키의_새_요청_처리와_재고_및_버전_반영() {
+        UUID key = UUID.randomUUID();
+        inventoryService.saveItems(user.getId(), sessionId, key, new InventoryItemsUpsertRequest(List.of(
+                일괄_수량_항목("양파", "100", EXPIRATION_DATE)
+        )));
+        IdempotencyKey previous = 저장된_요청(key);
+        세션_만료_연장();
+        when(clock.instant()).thenReturn(previous.getExpiresAt());
+
+        inventoryService.saveItems(user.getId(), sessionId, key, new InventoryItemsUpsertRequest(List.of(
+                일괄_수량_항목("양파", "500", EXPIRATION_DATE)
+        )));
+
+        assertThat(재고("양파").getQuantity()).isEqualByComparingTo("500");
+        assertThat(변경_버전()).isEqualTo(2);
+        assertThat(요청_기록_수()).isEqualTo(1);
+        assertThat(저장된_요청(key).getId()).isNotEqualTo(previous.getId());
+        assertThat(저장된_요청(key).getExpiresAt()).isEqualTo(previous.getExpiresAt().plus(Duration.ofDays(7)));
+    }
+
+    // 실제 DB 반영 후 실패시켜 신규와 수정, 버전 및 성공 기록의 동시 롤백 검증
+    @Test
+    @DisplayName("일괄 저장 후 실패 시 재고와 버전 및 성공 기록 롤백")
+    void 일괄_저장_후_실패_시_재고와_버전_및_성공_기록_롤백() {
+        inventoryService.saveItem(user.getId(), sessionId, 재료("양파").getId(), 수량_요청("200", EXPIRATION_DATE));
+        UUID key = UUID.randomUUID();
+        InventoryItemsUpsertRequest request = new InventoryItemsUpsertRequest(List.of(
+                일괄_수량_항목("양파", "300", EXPIRATION_DATE.plusDays(1)),
+                new InventoryItemsUpsertRequest.Item(재료("간장").getId(), null, null, true)
+        ));
+
+        assertThrows(IllegalStateException.class, () -> new TransactionTemplate(transactionManager)
+                .executeWithoutResult(status -> {
+                    inventoryService.saveItems(user.getId(), sessionId, key, request);
+                    entityManager.flush();
+                    assertThat(요청_기록_수()).isEqualTo(1);
+                    assertThat(jdbcTemplate.queryForObject(
+                            "SELECT inventory_version FROM users WHERE id = ?", Long.class, user.getId()
+                    )).isEqualTo(2);
+                    assertThat(jdbcTemplate.queryForObject(
+                            "SELECT COUNT(*) FROM inventory_items WHERE user_id = ?", Integer.class, user.getId()
+                    )).isEqualTo(2);
+                    throw new IllegalStateException("일괄 저장 후 실패 검증");
+                }));
+
+        assertThat(재고("양파").getQuantity()).isEqualByComparingTo("200");
+        assertThat(재고("양파").getExpirationDate()).isEqualTo(EXPIRATION_DATE);
+        assertThat(inventoryService.getItems(user.getId())).hasSize(1);
+        assertThat(변경_버전()).isEqualTo(1);
+        assertThat(요청_기록_수()).isZero();
+        inventoryService.saveItems(user.getId(), sessionId, key, request);
+        assertThat(변경_버전()).isEqualTo(2);
+        assertThat(요청_기록_수()).isEqualTo(1);
+    }
+
+    // 실제 사용자 행 락 앞에서 두 요청을 맞춘 뒤 중복 반영과 다른 내용 충돌 검증
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("동일 키의 동시 요청 중복 처리 방지와 다른 내용 충돌")
+    void 동일_키의_동시_요청_중복_처리_방지와_다른_내용_충돌(boolean sameContent) throws Exception {
+        InventoryItemsUpsertRequest first = new InventoryItemsUpsertRequest(List.of(일괄_수량_항목("양파", "300", EXPIRATION_DATE)));
+        InventoryItemsUpsertRequest second = new InventoryItemsUpsertRequest(List.of(
+                일괄_수량_항목("양파", sameContent ? "300.0" : "500", EXPIRATION_DATE)
+        ));
+        UUID key = UUID.randomUUID();
+        동시_요청_시점_준비();
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            Future<String> one = executor.submit(() -> 일괄_처리_결과(key, first));
+            Future<String> two = executor.submit(() -> 일괄_처리_결과(key, second));
+            List<String> results = List.of(one.get(15, TimeUnit.SECONDS), two.get(15, TimeUnit.SECONDS));
+            if (sameContent) {
+                assertThat(results).containsExactly("SUCCESS", "SUCCESS");
+            } else {
+                assertThat(results).containsExactlyInAnyOrder("SUCCESS", "IDEMPOTENCY_KEY_CONFLICT");
+            }
+            assertThat(변경_버전()).isEqualTo(1);
+            assertThat(요청_기록_수()).isEqualTo(1);
+            assertThat(inventoryService.getItems(user.getId())).hasSize(1);
+        } finally {
+            executor.shutdownNow();
+            executor.awaitTermination(5, TimeUnit.SECONDS);
+        }
+    }
+
+    // 대기 중 세션이 종료되거나 만료되면 이전 성공 응답 반환도 거부하는지 검증
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+            종료, false
+            종료, true
+            만료, false
+            만료, true
+            """)
+    @DisplayName("사용자 락 대기 중 무효화된 세션의 일괄 저장과 재요청 거부")
+    void 사용자_락_대기_중_무효화된_세션의_일괄_저장과_재요청_거부(String state, boolean replay) throws Exception {
+        UUID key = UUID.randomUUID();
+        InventoryItemsUpsertRequest request = new InventoryItemsUpsertRequest(List.of(일괄_수량_항목("양파", "300", EXPIRATION_DATE)));
+        if (replay) {
+            inventoryService.saveItems(user.getId(), sessionId, key, request);
+        }
+        // 작업 중 Mockito 재설정 없이 만료 시각만 변경하는 스레드 간 공유 값
+        AtomicReference<Instant> currentTime = new AtomicReference<>(NOW);
+        when(clock.instant()).thenAnswer(invocation -> currentTime.get());
+        CountDownLatch attempted = new CountDownLatch(1);
+        doAnswer(invocation -> {
+            attempted.countDown();
+            return 사용자_행_락_원본_조회(invocation);
+        }).when(userRepository).findByIdForUpdate(user.getId());
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        try {
+            Future<String> pending = new TransactionTemplate(transactionManager).execute(status -> {
+                userRepository.findByEmailForUpdate(user.getEmail()).orElseThrow();
+                Future<String> worker = executor.submit(() -> 일괄_처리_결과(key, request));
+                try {
+                    assertThat(attempted.await(5, TimeUnit.SECONDS)).isTrue();
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(exception);
+                }
+                if (state.equals("만료")) {
+                    currentTime.set(NOW.plusSeconds(3600));
+                } else {
+                    jdbcTemplate.update("DELETE FROM refresh_tokens WHERE user_id = ?", user.getId());
+                }
+                return worker;
+            });
+            assertThat(pending.get(15, TimeUnit.SECONDS)).isEqualTo("AUTH_ACCESS_TOKEN_INVALID");
+            assertThat(변경_버전()).isEqualTo(replay ? 1 : 0);
+            assertThat(요청_기록_수()).isEqualTo(replay ? 1 : 0);
+        } finally {
+            executor.shutdownNow();
+            executor.awaitTermination(5, TimeUnit.SECONDS);
+        }
+    }
+
+    // 동시 요청의 성공과 업무 오류 구분
+    private String 일괄_처리_결과(UUID key, InventoryItemsUpsertRequest request) {
+        try {
+            inventoryService.saveItems(user.getId(), sessionId, key, request);
+            return "SUCCESS";
+        } catch (BusinessException exception) {
+            return exception.getErrorCode().name();
+        }
+    }
+
+    // 기존 재료 ID를 사용하는 수량 관리 항목 생성
+    private InventoryItemsUpsertRequest.Item 일괄_수량_항목(String name, String quantity, LocalDate date) {
+        return new InventoryItemsUpsertRequest.Item(재료(name).getId(), new BigDecimal(quantity), date, null);
+    }
+
+    // 커밋된 재고의 현재 수량과 날짜 조회
+    private InventoryItem 재고(String name) {
+        return inventoryItemRepository.findByUserIdAndIngredientId(user.getId(), 재료(name).getId())
+                .orElseThrow();
+    }
+
+    // 현재 사용자의 요청 처리 기록 수 조회
+    private long 요청_기록_수() {
+        return jdbcTemplate.queryForObject("SELECT COUNT(*) FROM idempotency_keys WHERE user_id = ?", Long.class, user.getId());
+    }
+
+    // 만료 키 교체 전후의 요청 기록 조회
+    private IdempotencyKey 저장된_요청(UUID key) {
+        return idempotencyKeyRepository.findByUserIdAndOperationAndIdempotencyKey(
+                user.getId(), IdempotencyOperation.INVENTORY_ITEMS_UPSERT, key
+        ).orElseThrow();
+    }
+
+    // 날짜 경과와 키 보관 기간을 세션 만료와 분리해 검증할 현재 세션 연장
+    private void 세션_만료_연장() {
+        RefreshToken token = refreshTokenRepository.findByUserId(user.getId()).orElseThrow();
+        token.rotate(token.getTokenHash(), NOW.plus(Duration.ofDays(30)));
+        refreshTokenRepository.saveAndFlush(token);
     }
 
     // Spring Data의 실제 락 조회를 유지한 두 요청의 진입 시점 조정

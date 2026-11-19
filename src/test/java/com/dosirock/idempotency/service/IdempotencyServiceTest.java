@@ -30,13 +30,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.when;
 
-// 실제 트랜잭션의 요청 기록 재생과 만료 키 재사용 및 호출자 롤백 검증
+// 실제 트랜잭션의 이전 성공 응답 반환과 만료 키 재사용 및 호출자 롤백 검증
 @SpringBootTest
 class IdempotencyServiceTest {
 
     private static final Instant NOW = Instant.parse("2026-11-19T02:00:00Z");
     private static final Instant EXPIRES_AT = NOW.plus(Duration.ofDays(7));
-    private static final IdempotencyOperation OPERATION = IdempotencyOperation.INVENTORY_BULK_UPSERT;
+    private static final IdempotencyOperation OPERATION = IdempotencyOperation.INVENTORY_ITEMS_UPSERT;
     private static final String HASH = "a".repeat(64);
     private static final String OTHER_HASH = "b".repeat(64);
     private static final String BODY = "{\"success\":true,\"data\":{\"message\":\"첫 응답\"},\"error\":null}";
@@ -107,10 +107,10 @@ class IdempotencyServiceTest {
         assertThat(기록_수()).isZero();
     }
 
-    // 구분 가능한 JSON의 정확한 재생과 7일 보관 및 재생 시 만료 시각 유지 확인
+    // 이전 성공 응답의 정확한 반환과 7일 보관 및 최초 만료 시각 유지 확인
     @Test
-    @DisplayName("동일 요청의 응답 본문 재생과 최초 만료 시각 유지")
-    void 동일_요청의_응답_본문_재생과_최초_만료_시각_유지() {
+    @DisplayName("동일 요청의 이전 성공 응답 반환과 최초 만료 시각 유지")
+    void 동일_요청의_이전_성공_응답_반환과_최초_만료_시각_유지() {
         UUID key = UUID.randomUUID();
         응답_저장(key, HASH, BODY);
         assertThat(저장된_기록(key).getExpiresAt()).isEqualTo(EXPIRES_AT);
@@ -145,10 +145,10 @@ class IdempotencyServiceTest {
         assertThat(기록_수()).isEqualTo(1);
     }
 
-    // 정기 정리 없이 정확한 만료 시각에 다른 내용으로 같은 키 저장 및 새 응답 재생 확인
+    // 정기 정리 없이 만료 시각에 다른 내용으로 같은 키 저장 및 새 성공 응답 반환 확인
     @Test
-    @DisplayName("만료 경계의 동일 키 재사용과 새 성공 응답 재생")
-    void 만료_경계의_동일_키_재사용과_새_성공_응답_재생() {
+    @DisplayName("만료 경계의 동일 키 재사용과 새 성공 응답 반환")
+    void 만료_경계의_동일_키_재사용과_새_성공_응답_반환() {
         UUID key = UUID.randomUUID();
         응답_저장(key, HASH, BODY);
         Long previousId = 저장된_기록(key).getId();

@@ -29,7 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class IdempotencyKeyRepositoryTest {
 
     private static final Instant NOW = Instant.parse("2026-11-19T02:00:00Z");
-    private static final IdempotencyOperation OPERATION = IdempotencyOperation.INVENTORY_BULK_UPSERT;
+    private static final IdempotencyOperation OPERATION = IdempotencyOperation.INVENTORY_ITEMS_UPSERT;
     private static final String HASH = "a".repeat(64);
     private static final String BODY = "{\"success\":true,\"data\":null,\"error\":null}";
 
@@ -68,6 +68,9 @@ class IdempotencyKeyRepositoryTest {
         assertThat(found.getId()).isEqualTo(saved.getId());
         assertThat(found.getUser().getId()).isEqualTo(user.getId());
         assertThat(found.getOperation()).isEqualTo(OPERATION);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT operation FROM idempotency_keys WHERE id = ?", String.class, saved.getId()
+        )).isEqualTo("INVENTORY_ITEMS_UPSERT");
         assertThat(found.getIdempotencyKey()).isEqualTo(key);
         assertThat(found.getRequestHash()).isEqualTo(HASH);
         assertThat(found.getResponseBody()).isEqualTo(body);
@@ -173,7 +176,7 @@ class IdempotencyKeyRepositoryTest {
                 ));
     }
 
-    // 재생할 본문을 제공하지 않은 성공 기록 생성 거부 확인
+    // 성공 응답 본문이 없는 처리 기록 생성 거부 확인
     @ParameterizedTest
     @NullAndEmptySource
     @ValueSource(strings = {" ", "\n"})

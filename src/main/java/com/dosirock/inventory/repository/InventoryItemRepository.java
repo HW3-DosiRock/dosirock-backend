@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -33,4 +34,8 @@ public interface InventoryItemRepository extends JpaRepository<InventoryItem, Lo
 
     // 사용자와 재료 ID로 재고 조회
     Optional<InventoryItem> findByUserIdAndIngredientId(Long userId, Long ingredientId);
+
+    // 요청한 재료의 사용자별 재고와 재료 기준 정보 함께 조회
+    @EntityGraph(attributePaths = "ingredient")
+    List<InventoryItem> findAllByUserIdAndIngredientIdIn(Long userId, Collection<Long> ingredientIds);
 }
