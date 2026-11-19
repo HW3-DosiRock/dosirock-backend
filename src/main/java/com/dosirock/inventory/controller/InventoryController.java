@@ -5,6 +5,8 @@ import com.dosirock.global.response.ListResponse;
 import com.dosirock.global.security.AuthenticatedUser;
 import com.dosirock.inventory.dto.InventoryItemResponse;
 import com.dosirock.inventory.dto.InventoryItemUpsertRequest;
+import com.dosirock.inventory.dto.InventoryItemsUpsertRequest;
+import com.dosirock.inventory.dto.InventoryPriorityItemResponse;
 import com.dosirock.inventory.service.InventoryService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -25,13 +27,17 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-// 로그인한 사용자의 냉장고 재고 조회와 최종 보유 정보 저장 및 삭제 API
-@Tag(name = "냉장고", description = "내 재고 조회와 최종 보유량 및 소비기한 저장, 재료 삭제")
+import java.util.UUID;
+
+// 로그인한 사용자의 냉장고와 사용 우선순위 조회, 최종 보유 정보의 단건과 일괄 저장 및 삭제 API
+@Tag(name = "냉장고", description = "재고와 사용 우선순위 조회, 최종 보유량 및 소비기한 저장, 구매 재료 일괄 저장, 재료 삭제")
 @SecurityRequirement(name = "bearerAuth")
 @RestController
 @RequestMapping(value = "/api/inventory", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -99,6 +105,51 @@ public class InventoryController {
             @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser user
     ) {
         return CommonResponse.success(ListResponse.of(inventoryService.getItems(user.userId())));
+    }
+
+    // 재료 사용 우선순위 조회: GET /api/inventory/priority
+    @Operation(
+            summary = "재료 사용 우선순위 조회",
+            description = """
+                    - 보유량이 양수이고 소비기한이 한국 날짜 기준 7일 뒤까지인 재료 조회, 지난 날짜 포함
+                    - 소비기한과 재료 분류 및 표시 순서로 정렬
+                    """
+    )
+    @ApiResponse(
+            responseCode = "200",
+            description = "사용 우선순위 조회 성공",
+            useReturnTypeSchema = true,
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    examples = @ExampleObject(value = """
+                            {"success":true,"data":{"items":[
+                            {"ingredientId":1,"name":"양파","quantity":300,"unit":"g",
+                            "expirationDate":"2026-11-16","remainingDays":-2},
+                            {"ingredientId":39,"name":"달걀","quantity":4,"unit":"개",
+                            "expirationDate":"2026-11-25","remainingDays":7}
+                            ],"totalCount":2},"error":null}
+                            """)
+            )
+    )
+    @ApiResponse(
+            responseCode = "401",
+            description = "Access 토큰 누락, 검증 실패 또는 종료된 세션",
+            headers = @Header(
+                    name = HttpHeaders.WWW_AUTHENTICATE,
+                    description = "토큰 미제출 시 Bearer, 토큰 검증 실패 시 invalid_token 포함",
+                    schema = @Schema(type = "string", example = "Bearer error=\"invalid_token\"")
+            ),
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = CommonResponse.class),
+                    examples = @ExampleObject(name = "AUTH_ACCESS_TOKEN_INVALID", value = ACCESS_TOKEN_EXAMPLE)
+            )
+    )
+    @GetMapping("/priority")
+    public CommonResponse<ListResponse<InventoryPriorityItemResponse>> getPriorityItems(
+            @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser user
+    ) {
+        return CommonResponse.success(ListResponse.of(inventoryService.getPriorityItems(user.userId())));
     }
 
     // 재료의 최종 보유 정보 저장: PUT /api/inventory/{ingredientId}
@@ -187,6 +238,102 @@ public class InventoryController {
                 request
         );
         return ResponseEntity.status(created ? HttpStatus.CREATED : HttpStatus.OK).body(CommonResponse.noData());
+    }
+
+    // 구매 재료의 최종 보유 정보 일괄 저장: POST /api/inventory
+    @Operation(
+            summary = "구매 재료 일괄 저장",
+            description = """
+                    - 단건 저장과 같은 입력 기준으로 최종 보유 정보 대체, 한 항목이라도 실패하면 전체 취소
+                    - 요청에 없는 재료의 재고는 유지
+                    - 같은 요청의 재전송에는 같은 요청 키 사용, 새로운 저장에는 새 요청 키 사용
+                    - 같은 키와 내용은 7일간 이전 성공 응답 반환, 다른 내용은 409 응답
+                    """
+    )
+    @ApiResponse(
+            responseCode = "200",
+            description = "일괄 저장 완료 또는 동일 요청의 이전 성공 응답",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = CommonResponse.class),
+                    examples = @ExampleObject(value = SUCCESS_EXAMPLE)
+            )
+    )
+    @ApiResponse(
+            responseCode = "400",
+            description = "입력 검증 또는 요청 키와 본문의 형식 오류",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = CommonResponse.class),
+                    examples = {
+                            @ExampleObject(name = "VALIDATION_ERROR", value = """
+                                    {"success":false,"data":null,"error":{"code":"VALIDATION_ERROR",
+                                    "message":"요청 값이 올바르지 않습니다.",
+                                    "details":{"items[0].quantity":"재료의 허용 소수 자릿수를 초과했습니다."}}}
+                                    """),
+                            @ExampleObject(name = "REQUEST_INVALID_FORMAT", value = REQUEST_FORMAT_EXAMPLE)
+                    }
+            )
+    )
+    @ApiResponse(
+            responseCode = "404",
+            description = "서비스 재료 목록에 없는 ID",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = CommonResponse.class),
+                    examples = @ExampleObject(name = "INGREDIENT_NOT_FOUND", value = """
+                            {"success":false,"data":null,"error":{"code":"INGREDIENT_NOT_FOUND",
+                            "message":"재료를 찾을 수 없습니다.",
+                            "details":{"items[1].ingredientId":"등록되지 않은 재료입니다."}}}
+                            """)
+            )
+    )
+    @ApiResponse(
+            responseCode = "409",
+            description = "유효한 동일 요청 키에 다른 내용 제출",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = CommonResponse.class),
+                    examples = @ExampleObject(name = "IDEMPOTENCY_KEY_CONFLICT", value = """
+                            {"success":false,"data":null,"error":{"code":"IDEMPOTENCY_KEY_CONFLICT",
+                            "message":"같은 요청 키로 다른 내용을 처리할 수 없습니다. 새 요청 키를 사용해 주세요.","details":null}}
+                            """)
+            )
+    )
+    @ApiResponse(
+            responseCode = "401",
+            description = "Access 토큰 누락, 검증 실패 또는 종료된 세션",
+            headers = @Header(
+                    name = HttpHeaders.WWW_AUTHENTICATE,
+                    description = "토큰 미제출 시 Bearer, 토큰 검증 실패 시 invalid_token 포함",
+                    schema = @Schema(type = "string", example = "Bearer error=\"invalid_token\"")
+            ),
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = CommonResponse.class),
+                    examples = @ExampleObject(name = "AUTH_ACCESS_TOKEN_INVALID", value = ACCESS_TOKEN_EXAMPLE)
+            )
+    )
+    @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<String> upsertItems(
+            @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser user,
+            @Parameter(description = "같은 요청 재전송 시 유지할 UUID", example = "91cbb046-f5d9-4e7c-8b5b-926605bba10c")
+            @RequestHeader("Idempotency-Key") UUID key,
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    content = @Content(examples = @ExampleObject(value = """
+                            {"items":[{"ingredientId":1,"quantity":300,"expirationDate":"2026-12-02"},
+                            {"ingredientId":57,"present":true}]}
+                            """))
+            )
+            @Valid @RequestBody InventoryItemsUpsertRequest request
+    ) {
+        String responseBody = inventoryService.saveItems(
+                user.userId(),
+                user.sessionId(),
+                key,
+                request
+        );
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(responseBody);
     }
 
     // 내 냉장고의 재료 삭제: DELETE /api/inventory/{ingredientId}

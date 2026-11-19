@@ -18,6 +18,7 @@ import org.springframework.web.HttpMediaTypeNotAcceptableException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -129,12 +130,13 @@ public class GlobalExceptionHandler {
         return validationResponse(details);
     }
 
-    // 요청 형식 오류: 잘못된 JSON, 타입 불일치, 필수 파라미터 누락 처리
-    // 아래 세 종류의 예외를 REQUEST_INVALID_FORMAT으로 통일하여 HTTP 400 반환
+    // 요청 형식 오류: 잘못된 JSON, 타입 불일치, 필수 파라미터와 헤더 누락 처리
+    // 아래 네 종류의 예외를 REQUEST_INVALID_FORMAT으로 통일하여 HTTP 400 반환
     @ExceptionHandler({
             HttpMessageNotReadableException.class,         // 잘못된 JSON 또는 요청 본문 읽기, 변환 실패
             MethodArgumentTypeMismatchException.class,     // 정수가 필요한 곳에 문자열을 전달하는 등 타입 불일치
-            MissingServletRequestParameterException.class  // 필수 @RequestParam 누락
+            MissingServletRequestParameterException.class, // 필수 @RequestParam 누락
+            MissingRequestHeaderException.class            // 필수 @RequestHeader 누락
     })
     public ResponseEntity<CommonResponse<Void>> handleRequestFormat() {
         // 매개변수 1개의 toResponse() 호출

@@ -4,8 +4,10 @@ import com.dosirock.auth.dto.LoginRequest;
 import com.dosirock.auth.repository.RefreshTokenRepository;
 import com.dosirock.auth.service.AuthService;
 import com.dosirock.ingredient.domain.Ingredient;
+import com.dosirock.ingredient.domain.IngredientManagementType;
 import com.dosirock.ingredient.repository.IngredientRepository;
 import com.dosirock.inventory.domain.InventoryItem;
+import com.dosirock.inventory.dto.InventoryItemsUpsertRequest;
 import com.dosirock.inventory.repository.InventoryItemRepository;
 import com.dosirock.user.domain.User;
 import com.dosirock.user.repository.UserRepository;
@@ -14,6 +16,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.invocation.InvocationOnMock;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -36,7 +39,9 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -50,13 +55,15 @@ import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-// 실제 인증 필터와 DB를 사용한 냉장고 API의 저장 및 오류 응답과 Swagger 검증
+// 실제 인증 필터와 DB를 사용한 냉장고 API의 조회와 저장, 일괄 저장 및 오류 응답과 Swagger 검증
 @SpringBootTest(properties = {"springdoc.api-docs.enabled=true", "springdoc.swagger-ui.enabled=true"})
 @AutoConfigureMockMvc
 @Transactional
@@ -102,6 +109,86 @@ class InventoryControllerTest {
                 NOW
         ));
         authorization = "Bearer " + authService.login(new LoginRequest(user.getEmail(), password)).accessToken();
+    }
+
+    // 사용 우선순위 응답 필드와 정렬 및 다른 사용자 재고 제외 검증
+    @Test
+    @DisplayName("사용 우선순위 목록과 남은 일수 및 전체 개수 반환")
+    void 사용_우선순위_목록과_남은_일수_및_전체_개수_반환() throws Exception {
+        inventoryItemRepository.saveAndFlush(new InventoryItem(
+                user,
+                재료("달걀"),
+                new BigDecimal("4"),
+                LocalDate.of(2026, 11, 25)
+        ));
+        inventoryItemRepository.saveAndFlush(new InventoryItem(
+                user,
+                재료("양파"),
+                new BigDecimal("300"),
+                LocalDate.of(2026, 11, 16)
+        ));
+        inventoryItemRepository.saveAndFlush(new InventoryItem(user, 재료("간장")));
+        inventoryItemRepository.saveAndFlush(new InventoryItem(
+                user,
+                재료("당근"),
+                BigDecimal.ZERO,
+                LocalDate.of(2026, 11, 18)
+        ));
+        inventoryItemRepository.saveAndFlush(new InventoryItem(
+                user,
+                재료("감자"),
+                BigDecimal.ONE,
+                LocalDate.of(2026, 11, 26)
+        ));
+        User other = userRepository.saveAndFlush(new User(
+                "priority-other-" + UUID.randomUUID() + "@example.com",
+                "encoded-password",
+                "다른사용자",
+                NOW
+        ));
+        inventoryItemRepository.saveAndFlush(new InventoryItem(
+                other,
+                재료("팽이버섯"),
+                BigDecimal.ONE,
+                LocalDate.of(2026, 11, 15)
+        ));
+
+        mockMvc.perform(get("/api/inventory/priority").header(HttpHeaders.AUTHORIZATION, authorization))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.totalCount").value(2))
+                .andExpect(jsonPath("$.data.items.length()").value(2))
+                .andExpect(jsonPath("$.data.items[0].ingredientId").value(재료("양파").getId()))
+                .andExpect(jsonPath("$.data.items[0].name").value("양파"))
+                .andExpect(jsonPath("$.data.items[0].quantity").value(300))
+                .andExpect(jsonPath("$.data.items[0].unit").value("g"))
+                .andExpect(jsonPath("$.data.items[0].expirationDate").value("2026-11-16"))
+                .andExpect(jsonPath("$.data.items[0].remainingDays").value(-2))
+                .andExpect(jsonPath("$.data.items[1].name").value("달걀"))
+                .andExpect(jsonPath("$.data.items[1].remainingDays").value(7))
+                .andExpect(jsonPath("$.error").value(nullValue()));
+    }
+
+    // 조회 대상 재고가 없는 경우의 공통 빈 목록 응답 검증
+    @Test
+    @DisplayName("사용 우선순위 대상이 없는 사용자의 빈 목록 반환")
+    void 사용_우선순위_대상이_없는_사용자의_빈_목록_반환() throws Exception {
+        mockMvc.perform(get("/api/inventory/priority").header(HttpHeaders.AUTHORIZATION, authorization))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items").isEmpty())
+                .andExpect(jsonPath("$.data.totalCount").value(0));
+    }
+
+    // 종료된 로그인 세션의 사용 우선순위 접근 거부 검증
+    @Test
+    @DisplayName("종료된 세션의 사용 우선순위 조회 거부")
+    void 종료된_세션의_사용_우선순위_조회_거부() throws Exception {
+        jdbcTemplate.update("DELETE FROM refresh_tokens WHERE user_id = ?", user.getId());
+
+        mockMvc.perform(get("/api/inventory/priority").header(HttpHeaders.AUTHORIZATION, authorization))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error.code").value("AUTH_ACCESS_TOKEN_INVALID"))
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer error=\"invalid_token\""));
     }
 
     // 필터 인증 직후 종료된 세션의 저장과 삭제 거부 및 기존 재고와 버전 유지 검증
@@ -325,9 +412,223 @@ class InventoryControllerTest {
                 .andExpect(jsonPath("$.error.code").value(code));
     }
 
+    // 최초 저장과 순서 및 숫자 표현이 다른 재요청의 JSON 반환 및 이후 수정값 유지 검증
+    @Test
+    @DisplayName("일괄 저장과 같은 내용 재요청의 공통 JSON 응답 및 이후 수정값 유지")
+    void 일괄_저장과_같은_내용_재요청의_공통_JSON_응답_및_이후_수정값_유지() throws Exception {
+        Long onionId = 재료("양파").getId();
+        Long soyId = 재료("간장").getId();
+        String body = """
+                {"items":[{"ingredientId":%d,"quantity":300,"expirationDate":"2026-12-02"},
+                {"ingredientId":%d,"present":true}]}
+                """.formatted(onionId, soyId);
+        String key = UUID.randomUUID().toString();
+        String first = 일괄_저장_요청(key, body)
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data").value(nullValue()))
+                .andExpect(jsonPath("$.error").value(nullValue()))
+                .andReturn().getResponse().getContentAsString();
+        저장_요청(onionId, "{\"quantity\":500,\"expirationDate\":\"2026-12-02\"}").andExpect(status().isOk());
+        String equivalent = """
+                {"items":[{"ingredientId":%d,"present":true},
+                {"ingredientId":%d,"quantity":300.00,"expirationDate":"2026-12-02"}]}
+                """.formatted(soyId, onionId);
+
+        일괄_저장_요청(key, equivalent)
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.APPLICATION_JSON))
+                .andExpect(content().string(first));
+
+        assertThat(inventoryItemRepository.findByUserIdAndIngredientId(user.getId(), onionId)
+                .orElseThrow().getQuantity()).isEqualByComparingTo("500");
+        assertThat(userRepository.findById(user.getId()).orElseThrow().getInventoryVersion()).isEqualTo(2);
+        assertThat(요청_기록_수()).isEqualTo(1);
+    }
+
+    // 잘못된 목록과 항목 입력의 실제 오류 코드 및 인덱스가 포함된 details 키 검증
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', nullValues = "NULL", textBlock = """
+            {} | VALIDATION_ERROR | items
+            {"items":null} | VALIDATION_ERROR | items
+            {"items":[]} | VALIDATION_ERROR | items
+            {"items":[null]} | VALIDATION_ERROR | items[0]
+            {"items":[{}]} | VALIDATION_ERROR | items[0].ingredientId
+            {"items":[{"ingredientId":ONION,"quantity":0,"expirationDate":"2026-12-02"}]} | VALIDATION_ERROR | items[0].quantity
+            {"items":[{"ingredientId":ONION,"quantity":-1,"expirationDate":"2026-12-02"}]} | VALIDATION_ERROR | items[0].quantity
+            {"items":[{"ingredientId":ONION,"quantity":100000,"expirationDate":"2026-12-02"}]} | VALIDATION_ERROR | items[0].quantity
+            {"items":[{"ingredientId":ONION,"quantity":300.26,"expirationDate":"2026-12-02"}]} | VALIDATION_ERROR | items[0].quantity
+            {"items":[{"ingredientId":ONION,"expirationDate":"2026-12-02"}]} | VALIDATION_ERROR | items[0].quantity
+            {"items":[{"ingredientId":ONION,"quantity":300}]} | VALIDATION_ERROR | items[0].expirationDate
+            {"items":[{"ingredientId":ONION,"quantity":300,"expirationDate":null}]} | VALIDATION_ERROR | items[0].expirationDate
+            {"items":[{"ingredientId":ONION,"quantity":300,"expirationDate":"2026-12-02","present":false}]} | VALIDATION_ERROR | items[0].present
+            {"items":[{"ingredientId":BASIC,"present":false}]} | VALIDATION_ERROR | items[0].present
+            {"items":[{"ingredientId":BASIC,"present":true,"quantity":1}]} | VALIDATION_ERROR | items[0].quantity
+            {"items":[{"ingredientId":BASIC,"present":true,"expirationDate":"2026-12-02"}]} | VALIDATION_ERROR | items[0].expirationDate
+            {"items":[{"ingredientId":ONION,"quantity":300,"expirationDate":"2026-11-17"}]} | VALIDATION_ERROR | items[0].expirationDate
+            {"items":[{"ingredientId":"abc","quantity":300}]} | REQUEST_INVALID_FORMAT | NULL
+            {"items":[{"ingredientId":ONION,"quantity":300,"expirationDate":"wrong-date"}]} | REQUEST_INVALID_FORMAT | NULL
+            """)
+    @DisplayName("일괄 저장 입력 오류의 400 응답과 항목별 오류 키")
+    void 일괄_저장_입력_오류의_400_응답과_항목별_오류_키(String template, String code, String field) throws Exception {
+        String body = template.replace("ONION", 재료("양파").getId().toString())
+                .replace("BASIC", 재료("간장").getId().toString());
+
+        String response = 일괄_저장_요청(UUID.randomUUID().toString(), body)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value(code))
+                .andReturn().getResponse().getContentAsString();
+
+        if (field != null) {
+            assertThat(objectMapper.readTree(response)
+                    .path("error")
+                    .path("details").has(field)).isTrue();
+        }
+        assertThat(inventoryItemRepository.findAllByUserIdOrderByIngredientCategoryAscIngredientDisplayOrderAsc(user.getId()))
+                .isEmpty();
+        assertThat(요청_기록_수()).isZero();
+    }
+
+    // 58개 정상 항목 저장과 중복 검사에 앞선 59개 요청의 상한 검증
+    @Test
+    @DisplayName("일괄 저장 58개 허용과 59개 요청 거부")
+    void 일괄_저장_58개_허용과_59개_요청_거부() throws Exception {
+        List<InventoryItemsUpsertRequest.Item> items = ingredientRepository.findAllByOrderByCategoryAscDisplayOrderAsc()
+                .stream()
+                .map(ingredient -> {
+                    boolean quantity = ingredient.getManagementType() == IngredientManagementType.QUANTITY;
+                    return new InventoryItemsUpsertRequest.Item(
+                            ingredient.getId(),
+                            quantity ? BigDecimal.ONE : null,
+                            quantity ? EXPIRATION_DATE : null,
+                            quantity ? null : true
+                    );
+                })
+                .toList();
+        assertThat(items).hasSize(58);
+        String tooMany = objectMapper.writeValueAsString(new InventoryItemsUpsertRequest(Collections.nCopies(59, items.get(0))));
+
+        String error = 일괄_저장_요청(UUID.randomUUID().toString(), tooMany)
+                .andExpect(status().isBadRequest())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(objectMapper.readTree(error)
+                .path("error")
+                .path("details")
+                .path("items").asString()).isEqualTo("재료는 한 번에 58개까지 저장할 수 있습니다.");
+        일괄_저장_요청(UUID.randomUUID().toString(), objectMapper.writeValueAsString(new InventoryItemsUpsertRequest(items)))
+                .andExpect(status().isOk());
+
+        목록_조회().andExpect(jsonPath("$.data.totalCount").value(58));
+        assertThat(userRepository.findById(user.getId()).orElseThrow().getInventoryVersion()).isEqualTo(1);
+        assertThat(요청_기록_수()).isEqualTo(1);
+    }
+
+    // 필수 헤더 누락과 빈 값 및 UUID 변환 오류의 공통 형식 오류 응답 검증
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"not-a-uuid"})
+    @DisplayName("요청 키 누락과 형식 오류의 400 응답")
+    void 요청_키_누락과_형식_오류의_400_응답(String key) throws Exception {
+        일괄_저장_요청(key, "{\"items\":[]}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("REQUEST_INVALID_FORMAT"));
+        assertThat(요청_기록_수()).isZero();
+    }
+
+    // 같은 키의 다른 내용과 재료 목록 오류의 상태 코드 및 최초 기록 유지 검증
+    @Test
+    @DisplayName("일괄 저장의 충돌과 중복 및 미등록 재료 오류 응답")
+    void 일괄_저장의_충돌과_중복_및_미등록_재료_오류_응답() throws Exception {
+        String item = "{\"ingredientId\":%d,\"quantity\":300,\"expirationDate\":\"2026-12-02\"}"
+                .formatted(재료("양파").getId());
+        String body = "{\"items\":[" + item + "]}";
+        String key = UUID.randomUUID().toString();
+        일괄_저장_요청(key, body).andExpect(status().isOk());
+
+        일괄_저장_요청(key, body.replace("300", "500"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("IDEMPOTENCY_KEY_CONFLICT"));
+        일괄_저장_요청(UUID.randomUUID().toString(), "{\"items\":[" + item + "," + item + "]}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
+        String missingResponse = 일괄_저장_요청(
+                UUID.randomUUID().toString(),
+                "{\"items\":[" + item + ",{\"ingredientId\":-1,\"present\":true}]}"
+        )
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("INGREDIENT_NOT_FOUND"))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(objectMapper.readTree(missingResponse)
+                .path("error")
+                .path("details")
+                .path("items[1].ingredientId").asString()).isEqualTo("등록되지 않은 재료입니다.");
+
+        assertThat(요청_기록_수()).isEqualTo(1);
+        assertThat(userRepository.findById(user.getId()).orElseThrow().getInventoryVersion()).isEqualTo(1);
+    }
+
+    // 같은 요청 키를 사용해도 로그인한 계정별로 독립된 성공 기록과 재고 생성 검증
+    @Test
+    @DisplayName("같은 요청 키의 사용자별 재고와 성공 기록 구분")
+    void 같은_요청_키의_사용자별_재고와_성공_기록_구분() throws Exception {
+        String body = "{\"items\":[{\"ingredientId\":%d,\"quantity\":300,\"expirationDate\":\"2026-12-02\"}]}"
+                .formatted(재료("양파").getId());
+        String key = UUID.randomUUID().toString();
+        일괄_저장_요청(key, body).andExpect(status().isOk());
+        User other = userRepository.saveAndFlush(new User(
+                "items-other-" + UUID.randomUUID() + "@example.com",
+                passwordEncoder.encode("Dosirock12!"),
+                "다른사용자",
+                NOW
+        ));
+        String originalAuthorization = authorization;
+        authorization = "Bearer " + authService.login(new LoginRequest(other.getEmail(), "Dosirock12!")).accessToken();
+
+        일괄_저장_요청(key, body.replace("300", "500")).andExpect(status().isOk());
+
+        assertThat(inventoryItemRepository.findByUserIdAndIngredientId(user.getId(), 재료("양파").getId())
+                .orElseThrow().getQuantity()).isEqualByComparingTo("300");
+        assertThat(inventoryItemRepository.findByUserIdAndIngredientId(other.getId(), 재료("양파").getId())
+                .orElseThrow().getQuantity()).isEqualByComparingTo("500");
+        authorization = originalAuthorization;
+    }
+
+    // 필터 인증 후 종료된 세션은 이전 성공 응답을 요청해도 서비스에서 다시 거부하는지 검증
+    @Test
+    @DisplayName("필터 인증 후 종료된 세션의 일괄 재요청 거부")
+    void 필터_인증_후_종료된_세션의_일괄_재요청_거부() throws Exception {
+        String body = "{\"items\":[{\"ingredientId\":%d,\"quantity\":300,\"expirationDate\":\"2026-12-02\"}]}"
+                .formatted(재료("양파").getId());
+        String key = UUID.randomUUID().toString();
+        일괄_저장_요청(key, body).andExpect(status().isOk());
+        AtomicBoolean firstCheck = new AtomicBoolean(true);
+        doAnswer(invocation -> {
+            boolean valid = 현재_세션_원본_조회(invocation);
+            if (firstCheck.getAndSet(false)) {
+                jdbcTemplate.update("DELETE FROM refresh_tokens WHERE user_id = ?", user.getId());
+            }
+            return valid;
+        }).when(refreshTokenRepository).existsByUserIdAndSessionIdAndExpiresAtAfter(eq(user.getId()), any(), any());
+
+        일괄_저장_요청(key, body)
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error.code").value("AUTH_ACCESS_TOKEN_INVALID"))
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer error=\"invalid_token\""));
+
+        assertThat(요청_기록_수()).isEqualTo(1);
+        assertThat(userRepository.findById(user.getId()).orElseThrow().getInventoryVersion()).isEqualTo(1);
+    }
+
     // 조회와 변경 요청에 동일하게 적용하는 인증 필요 여부 검증
     @ParameterizedTest
-    @CsvSource({"GET, /api/inventory", "PUT, /api/inventory/1", "DELETE, /api/inventory/1"})
+    @CsvSource(textBlock = """
+            GET, /api/inventory
+            GET, /api/inventory/priority
+            POST, /api/inventory
+            PUT, /api/inventory/1
+            DELETE, /api/inventory/1
+            """)
     @DisplayName("미인증 냉장고 요청의 401 응답")
     void 미인증_냉장고_요청의_401_응답(String method, String path) throws Exception {
         mockMvc.perform(request(HttpMethod.valueOf(method), path))
@@ -354,7 +655,25 @@ class InventoryControllerTest {
                 .path("paths")
                 .path("/api/inventory/{ingredientId}")
                 .path("delete");
-        for (JsonNode operation : new JsonNode[]{getOperation, putOperation, deleteOperation}) {
+        JsonNode priorityOperation = document
+                .path("paths")
+                .path("/api/inventory/priority")
+                .path("get");
+        JsonNode itemsOperation = document
+                .path("paths")
+                .path("/api/inventory")
+                .path("post");
+        assertThat(itemsOperation.path("operationId").asString()).isEqualTo("upsertItems");
+        Set<String> inventoryPaths = new HashSet<>();
+        document.path("paths").properties().forEach(entry -> {
+            if (entry.getKey().startsWith("/api/inventory")) {
+                inventoryPaths.add(entry.getKey());
+            }
+        });
+        assertThat(inventoryPaths).containsExactlyInAnyOrder(
+                "/api/inventory", "/api/inventory/priority", "/api/inventory/{ingredientId}"
+        );
+        for (JsonNode operation : new JsonNode[]{getOperation, putOperation, deleteOperation, priorityOperation, itemsOperation}) {
             assertThat(operation.path("tags").get(0).asString()).isEqualTo("냉장고");
             assertThat(operation.path("security").get(0).has("bearerAuth")).isTrue();
             assertThat(operation.path("responses").has("401")).isTrue();
@@ -382,6 +701,77 @@ class InventoryControllerTest {
         JsonNode schemas = document
                 .path("components")
                 .path("schemas");
+        JsonNode itemsSuccess = itemsOperation
+                .path("responses")
+                .path("200")
+                .path("content")
+                .path("application/json");
+        String responseReference = itemsSuccess
+                .path("schema")
+                .path("$ref").asString();
+        assertThat(responseReference).isNotBlank();
+        JsonNode responseSchema = schemas.path(responseReference.substring(responseReference.lastIndexOf('/') + 1));
+        assertThat(필드명(responseSchema.path("properties"))).containsExactlyInAnyOrder("success", "data", "error");
+        assertThat(itemsOperation.path("responses").has("201")).isFalse();
+        for (String code : List.of("400", "404", "409")) {
+            assertThat(itemsOperation.path("responses").has(code)).isTrue();
+        }
+        assertThat(itemsOperation
+                .path("responses")
+                .path("404")
+                .path("content")
+                .path("application/json")
+                .path("examples")
+                .path("INGREDIENT_NOT_FOUND")
+                .path("value")
+                .path("error")
+                .path("details")
+                .path("items[1].ingredientId").asString()).isEqualTo("등록되지 않은 재료입니다.");
+        boolean requiredKey = false;
+        for (JsonNode parameter : itemsOperation.path("parameters")) {
+            if (parameter.path("name").asString().equals("Idempotency-Key")) {
+                requiredKey = parameter.path("required").asBoolean();
+                assertThat(parameter
+                        .path("schema")
+                        .path("format").asString()).isEqualTo("uuid");
+            }
+        }
+        assertThat(requiredKey).isTrue();
+        assertThat(schemas
+                .path("InventoryItemsUpsertRequest")
+                .path("properties")
+                .path("items")
+                .path("maxItems").asInt()).isEqualTo(58);
+        assertThat(필드명(schemas
+                .path("InventoryPriorityItemResponse")
+                .path("properties")))
+                .containsExactlyInAnyOrder(
+                        "ingredientId",
+                        "name",
+                        "quantity",
+                        "unit",
+                        "expirationDate",
+                        "remainingDays"
+                );
+        assertThat(schemas
+                .path("InventoryPriorityItemResponse")
+                .path("properties")
+                .path("remainingDays")
+                .path("description").asString()).contains("0", "음수");
+        JsonNode priorityExample = priorityOperation
+                .path("responses")
+                .path("200")
+                .path("content")
+                .path("application/json")
+                .path("example");
+        assertThat(priorityExample
+                .path("data")
+                .path("items").get(0)
+                .path("remainingDays").asInt()).isEqualTo(-2);
+        assertThat(priorityExample
+                .path("data")
+                .path("items").get(1)
+                .path("remainingDays").asInt()).isEqualTo(7);
         assertThat(필드명(schemas
                 .path("InventoryItemUpsertRequest")
                 .path("properties")))
@@ -403,6 +793,23 @@ class InventoryControllerTest {
             nullAllowed |= value.isNull();
         }
         assertThat(nullAllowed).isTrue();
+    }
+
+    // 인증된 사용자의 요청 키와 일괄 저장 본문 전달
+    private ResultActions 일괄_저장_요청(String key, String body) throws Exception {
+        var call = post("/api/inventory")
+                .header(HttpHeaders.AUTHORIZATION, authorization)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body);
+        if (key != null) {
+            call.header("Idempotency-Key", key);
+        }
+        return mockMvc.perform(call);
+    }
+
+    // API 처리 뒤 현재 사용자에게 저장된 성공 기록 수 조회
+    private long 요청_기록_수() {
+        return jdbcTemplate.queryForObject("SELECT COUNT(*) FROM idempotency_keys WHERE user_id = ?", Long.class, user.getId());
     }
 
     // 세션 조회 조건 재작성 없이 Spring Data 프록시의 실제 조회에 위임

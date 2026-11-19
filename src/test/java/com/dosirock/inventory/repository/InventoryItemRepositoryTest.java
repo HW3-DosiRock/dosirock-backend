@@ -25,12 +25,13 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-// 실제 PostgreSQL의 재고 저장과 조회, 관리 방식과 수량 정밀도 및 DB 제약 검증
+// 실제 PostgreSQL의 재고 저장과 조회, 우선순위와 요청 범위 조회, 관리 방식과 수량 정밀도 및 DB 제약 검증
 @SpringBootTest
 @Transactional // 테스트 사용자와 재료, 재고만 롤백하고 기존 초기 데이터 유지
 class InventoryItemRepositoryTest {
@@ -376,6 +377,123 @@ class InventoryItemRepositoryTest {
                 () -> basic.changeQuantity(BigDecimal.ONE, EXPIRATION_DATE));
         assertThat(item.getQuantity()).isEqualByComparingTo("300");
         assertThat(item.getExpirationDate()).isEqualTo(EXPIRATION_DATE);
+    }
+
+    // 우선순위의 과거 날짜 포함과 소비기한 상한, 수량 및 사용자 범위와 재료 조회 검증
+    @Test
+    @DisplayName("사용 우선순위의 날짜와 수량 및 사용자 범위 조회")
+    void 사용_우선순위의_날짜와_수량_및_사용자_범위_조회() {
+        User user = 사용자();
+        LocalDate lastDate = EXPIRATION_DATE.plusDays(7);
+        InventoryItem past = inventoryItemRepository.save(new InventoryItem(
+                user,
+                재료(IngredientManagementType.QUANTITY),
+                BigDecimal.ONE,
+                EXPIRATION_DATE.minusDays(2)
+        ));
+        InventoryItem boundary = inventoryItemRepository.save(new InventoryItem(
+                user,
+                재료(IngredientManagementType.QUANTITY),
+                BigDecimal.ONE,
+                lastDate
+        ));
+        inventoryItemRepository.save(new InventoryItem(
+                user,
+                재료(IngredientManagementType.QUANTITY),
+                BigDecimal.ONE,
+                lastDate.plusDays(1)
+        ));
+        inventoryItemRepository.save(new InventoryItem(
+                user,
+                재료(IngredientManagementType.QUANTITY),
+                BigDecimal.ZERO,
+                EXPIRATION_DATE
+        ));
+        inventoryItemRepository.save(new InventoryItem(user, 재료(IngredientManagementType.PRESENCE)));
+        inventoryItemRepository.save(new InventoryItem(
+                사용자(),
+                재료(IngredientManagementType.QUANTITY),
+                BigDecimal.ONE,
+                EXPIRATION_DATE
+        ));
+        inventoryItemRepository.flush();
+        entityManager.clear();
+
+        var found = inventoryItemRepository.findPriorityItems(user.getId(), lastDate);
+
+        assertThat(found).extracting(InventoryItem::getId).containsExactly(past.getId(), boundary.getId());
+        assertThat(found).allSatisfy(item -> assertThat(entityManager.getEntityManagerFactory()
+                .getPersistenceUnitUtil().isLoaded(item, "ingredient")).isTrue());
+    }
+
+    // 같은 소비기한의 재료 분류 코드와 분류 안 표시 순서 적용 검증
+    @Test
+    @DisplayName("같은 소비기한의 재료 분류와 표시 순서 적용")
+    void 같은_소비기한의_재료_분류와_표시_순서_적용() {
+        User user = 사용자();
+        Ingredient first = 재료(IngredientManagementType.QUANTITY);
+        Ingredient second = 재료(IngredientManagementType.QUANTITY);
+        Ingredient mushroom = ingredientRepository.saveAndFlush(new Ingredient(
+                "우선순위버섯-" + UUID.randomUUID(),
+                IngredientCategory.MUSHROOM,
+                IngredientUnit.G,
+                (short) 0,
+                IngredientManagementType.QUANTITY,
+                IngredientStorageMethod.REFRIGERATED,
+                5,
+                nextDisplayOrder++
+        ));
+        // 입력과 저장 순서에 관계없이 분류 코드와 표시 순서로 조회
+        inventoryItemRepository.save(new InventoryItem(
+                user,
+                second,
+                BigDecimal.ONE,
+                EXPIRATION_DATE
+        ));
+        inventoryItemRepository.save(new InventoryItem(
+                user,
+                first,
+                BigDecimal.ONE,
+                EXPIRATION_DATE
+        ));
+        inventoryItemRepository.save(new InventoryItem(
+                user,
+                mushroom,
+                BigDecimal.ONE,
+                EXPIRATION_DATE
+        ));
+
+        assertThat(inventoryItemRepository.findPriorityItems(user.getId(), EXPIRATION_DATE))
+                .extracting(item -> item.getIngredient().getId())
+                .containsExactly(mushroom.getId(), first.getId(), second.getId());
+    }
+
+    // 요청한 재료 범위와 사용자에 해당하는 재고 및 재료 정보 동시 조회 검증
+    @Test
+    @DisplayName("일괄 저장 대상 재고의 사용자와 재료 범위 및 재료 정보 조회")
+    void 일괄_저장_대상_재고의_사용자와_재료_범위_및_재료_정보_조회() {
+        User user = 사용자();
+        User other = 사용자();
+        Ingredient requested = 재료(IngredientManagementType.QUANTITY);
+        Ingredient outside = 재료(IngredientManagementType.PRESENCE);
+        InventoryItem expected = inventoryItemRepository.saveAndFlush(new InventoryItem(
+                user, requested, BigDecimal.TEN, EXPIRATION_DATE
+        ));
+        inventoryItemRepository.saveAndFlush(new InventoryItem(user, outside));
+        inventoryItemRepository.saveAndFlush(new InventoryItem(other, requested, BigDecimal.ONE, EXPIRATION_DATE));
+        entityManager.clear();
+
+        List<InventoryItem> found = inventoryItemRepository.findAllByUserIdAndIngredientIdIn(
+                user.getId(), List.of(requested.getId())
+        );
+
+        assertThat(found).extracting(InventoryItem::getId).containsExactly(expected.getId());
+        assertThat(entityManager.getEntityManagerFactory().getPersistenceUnitUtil()
+                .isLoaded(found.get(0), "ingredient")).isTrue();
+        assertThat(found.get(0).getIngredient().getName()).isEqualTo(requested.getName());
+        assertThat(inventoryItemRepository.findAllByUserIdAndIngredientIdIn(user.getId(), List.of())).isEmpty();
+        assertThat(inventoryItemRepository.findAllByUserIdAndIngredientIdIn(other.getId(), List.of(outside.getId())))
+                .isEmpty();
     }
 
     // 제약 검증의 기준이 되는 정상 수량 재고 저장
