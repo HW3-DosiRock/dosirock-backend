@@ -79,7 +79,7 @@ public enum ErrorCode {
 
     // 각 항목의 HTTP 상태 저장
     private final HttpStatus status;
-    // 	각 항목의 기본 안내 문구 저장
+    // 각 항목의 기본 안내 문구 저장
     private final String message;
 
     // 생성자: 오류별 HTTP 상태와 기본 안내 문구 초기화(저장)
