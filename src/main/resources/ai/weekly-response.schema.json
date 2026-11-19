@@ -87,7 +87,8 @@
                 },
                 "quantity": {
                   "type": "number",
-                  "exclusiveMinimum": 0
+                  "exclusiveMinimum": 0,
+                  "maximum": 99999
                 },
                 "unit": {
                   "type": "string",
@@ -140,7 +141,8 @@
               },
               "quantity": {
                 "type": "number",
-                "exclusiveMinimum": 0
+                "exclusiveMinimum": 0,
+                "maximum": 99999
               },
               "unit": {
                 "type": "string",

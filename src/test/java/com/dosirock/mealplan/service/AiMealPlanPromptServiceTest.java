@@ -57,6 +57,32 @@ class AiMealPlanPromptServiceTest {
         assertThat(request.input()).contains("육수용 대멸", "척아이롤", "황태채", "조미김", "육계");
     }
 
+    // 조리 재료와 상비 반찬의 출력 스키마 및 프롬프트에 같은 필요량 상한 반영 검증
+    @Test
+    @DisplayName("필요량 상한의 프롬프트와 응답 스키마 반영")
+    void 필요량_상한의_프롬프트와_응답_스키마_반영() {
+        var request = data.prompt.createRequest(data.input(0));
+
+        assertThat(request.instructions()).contains("0 초과 99,999 이하");
+        assertThat(request.schema().path("$defs")
+                .path("dish")
+                .path("properties")
+                .path("ingredients")
+                .path("items")
+                .path("properties")
+                .path("quantity")
+                .path("maximum").asInt()).isEqualTo(99999);
+        assertThat(request.schema().path("properties")
+                .path("days")
+                .path("items")
+                .path("properties")
+                .path("readySides")
+                .path("items")
+                .path("properties")
+                .path("quantity")
+                .path("maximum").asInt()).isEqualTo(99999);
+    }
+
     // 실제 재료 ID를 이용한 공통 규칙과 단일 정책 출처 확인
     @Test
     @DisplayName("비연속 재료 ID의 상비 반찬 식별")

@@ -2,6 +2,7 @@ package com.dosirock.mealplan.dto;
 
 import com.dosirock.mealplan.domain.MealPlanDayType;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -64,8 +65,10 @@ public record AiMealPlanResponse(
             // ingredientId: 허용 재료 목록에 있는 재료 ID
             @NotNull @Positive Long ingredientId,
 
-            // quantity: 양수 사용량, 허용 소수 자릿수는 Service에서 확인
-            @NotNull @DecimalMin(value = "0", inclusive = false) BigDecimal quantity,
+            // quantity: 0 초과 99,999 이하 사용량, 허용 소수 자릿수는 Service에서 확인
+            @NotNull
+            @DecimalMin(value = "0", inclusive = false)
+            @DecimalMax(value = "99999", message = "재료 필요량은 99,999 이하이어야 합니다.") BigDecimal quantity,
 
             // unit: 허용 재료 기준과 같은 단위
             @NotBlank String unit

@@ -11,4 +11,7 @@ public interface MealPlanRepository extends JpaRepository<MealPlan, Long> {
 
     // 사용자와 대상 주 시작일로 계획 조회, 계획이 없으면 빈 결과 반환
     Optional<MealPlan> findByUserIdAndWeekStartDate(Long userId, LocalDate weekStartDate);
+
+    // 사용자와 계획 ID로 소유한 계획 조회
+    Optional<MealPlan> findByIdAndUserId(Long id, Long userId);
 }
