@@ -37,7 +37,7 @@ public class AiGenerationException extends RuntimeException {
         this.incompleteReason = incompleteReason;
     }
 
-    // 호출부에서 사용할 내부 재시도 가능 여부
+    // 생성 Service의 추가 호출 여부 판단에 사용
     public boolean isRetryable() {
         return reason.retryable;
     }

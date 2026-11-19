@@ -204,7 +204,7 @@ public class InventoryService {
                 });
     }
 
-    // 단건과 일괄 저장의 입력 검증 및 변경 여부 판정, 버전 증가는 호출부에서 처리
+    // 단건과 일괄 저장의 입력 검증 및 변경 여부 판정, 버전 증가는 saveItem과 saveItems에서 처리
     private boolean upsertItem(
             User user,
             Ingredient ingredient,

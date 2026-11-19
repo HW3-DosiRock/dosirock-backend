@@ -76,7 +76,7 @@ public class OpenAiClient {
         this.clock = clock;
     }
 
-    // 전달받은 제한시간 안에서 구조화된 응답 1회 생성, 재시도는 호출부 담당
+    // 전달받은 제한시간 안에서 구조화된 응답 1회 생성, 재시도는 AiMealPlanGenerationService 담당
     public OpenAiResponse generate(OpenAiRequest request, Duration timeout) {
         // 시스템 시각 변경에 영향받지 않도록 경과시간은 Clock이 아닌 nanoTime으로 측정
         long startedAt = System.nanoTime();
@@ -157,7 +157,7 @@ public class OpenAiClient {
         if (!StringUtils.hasText(properties.apiKey()) || !StringUtils.hasText(properties.model())) {
             throw new AiGenerationException(Reason.CONFIGURATION);
         }
-        // 호출부가 넘긴 값, 설정 문제와 구분해 다른 원인으로 거부
+        // 인자로 받은 값, 설정 문제와 구분해 다른 원인으로 거부
         if (request == null || !StringUtils.hasText(request.instructions())
                 || !StringUtils.hasText(request.input()) || !StringUtils.hasText(request.schemaName())
                 || request.schema() == null || !request.schema().isObject()
@@ -166,7 +166,7 @@ public class OpenAiClient {
         }
     }
 
-    // 정상 완료 출력과 제공된 사용량 추출, 주간 계획 규칙 검증은 호출부 담당
+    // 정상 완료 출력과 제공된 사용량 추출, 주간 계획 규칙 검증은 AiMealPlanValidationService 담당
     private OpenAiResponse readResponse(String body) {
         JsonNode root = readJson(body);
         JsonNode output = root.path("output");

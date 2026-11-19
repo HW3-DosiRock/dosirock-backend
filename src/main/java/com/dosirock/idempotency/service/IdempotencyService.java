@@ -29,7 +29,7 @@ public class IdempotencyService {
     // 요청 기록의 만료 판정과 7일 보관 만료 시각 계산용 Clock
     private final Clock clock;
 
-    // 호출부의 사용자 락 획득 후 이전 성공 응답 조회 또는 만료 기록 삭제
+    // 사용자 락을 획득한 Service의 트랜잭션에서 이전 성공 응답 조회 또는 만료 기록 삭제
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<String> findResponse(
             Long userId,

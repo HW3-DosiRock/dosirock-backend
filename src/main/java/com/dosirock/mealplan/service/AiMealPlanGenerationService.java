@@ -66,7 +66,7 @@ public class AiMealPlanGenerationService {
         this.sleeper = sleeper;
     }
 
-    // 최초 호출과 추가 1회 안에서 검증된 제안 반환, 최종 실패는 호출부에 전달
+    // 최초 호출과 추가 1회 안에서 검증된 제안 반환, 최종 실패는 예외로 전달
     public AiMealPlanResponse generate(AiMealPlanRequest input) {
         long startedAt = nanoTime.getAsLong();
         remaining(startedAt);

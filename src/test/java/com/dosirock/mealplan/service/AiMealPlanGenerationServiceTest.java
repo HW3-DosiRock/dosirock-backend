@@ -265,7 +265,7 @@ class AiMealPlanGenerationServiceTest {
         verifyNoInteractions(client);
     }
 
-    // Client가 전달한 중단 실패를 호출부에서도 중단 상태로 보존 확인
+    // Client가 전달한 중단 실패를 생성 Service에서도 중단 상태로 보존 확인
     @Test
     @DisplayName("Client 중단 실패의 추가 호출 방지와 중단 상태 복원")
     void Client_중단_실패의_추가_호출_방지와_중단_상태_복원() {
