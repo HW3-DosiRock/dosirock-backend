@@ -1,0 +1,2002 @@
+{
+  "allowedIngredients": [
+    {
+      "ingredientId": 44,
+      "name": "다진 마늘",
+      "unit": "g",
+      "managementType": "PRESENCE",
+      "decimalPlaces": 0
+    },
+    {
+      "ingredientId": 45,
+      "name": "소금",
+      "unit": "g",
+      "managementType": "PRESENCE",
+      "decimalPlaces": 0
+    },
+    {
+      "ingredientId": 53,
+      "name": "조미료",
+      "unit": "g",
+      "managementType": "PRESENCE",
+      "decimalPlaces": 0
+    },
+    {
+      "ingredientId": 51,
+      "name": "설탕",
+      "unit": "g",
+      "managementType": "PRESENCE",
+      "decimalPlaces": 0
+    },
+    {
+      "ingredientId": 57,
+      "name": "간장",
+      "unit": "ml",
+      "managementType": "PRESENCE",
+      "decimalPlaces": 0
+    },
+    {
+      "ingredientId": 54,
+      "name": "굴소스",
+      "unit": "g",
+      "managementType": "PRESENCE",
+      "decimalPlaces": 0
+    },
+    {
+      "ingredientId": 55,
+      "name": "참치액젓",
+      "unit": "g",
+      "managementType": "PRESENCE",
+      "decimalPlaces": 0
+    },
+    {
+      "ingredientId": 56,
+      "name": "멸치액젓",
+      "unit": "g",
+      "managementType": "PRESENCE",
+      "decimalPlaces": 0
+    },
+    {
+      "ingredientId": 47,
+      "name": "고춧가루",
+      "unit": "g",
+      "managementType": "PRESENCE",
+      "decimalPlaces": 0
+    },
+    {
+      "ingredientId": 46,
+      "name": "고추장",
+      "unit": "g",
+      "managementType": "PRESENCE",
+      "decimalPlaces": 0
+    },
+    {
+      "ingredientId": 52,
+      "name": "된장",
+      "unit": "g",
+      "managementType": "PRESENCE",
+      "decimalPlaces": 0
+    },
+    {
+      "ingredientId": 49,
+      "name": "새우젓",
+      "unit": "g",
+      "managementType": "PRESENCE",
+      "decimalPlaces": 0
+    },
+    {
+      "ingredientId": 58,
+      "name": "미림(맛술)",
+      "unit": "ml",
+      "managementType": "PRESENCE",
+      "decimalPlaces": 0
+    },
+    {
+      "ingredientId": 48,
+      "name": "깨",
+      "unit": "g",
+      "managementType": "PRESENCE",
+      "decimalPlaces": 0
+    },
+    {
+      "ingredientId": 50,
+      "name": "건다시마",
+      "unit": "g",
+      "managementType": "PRESENCE",
+      "decimalPlaces": 0
+    },
+    {
+      "ingredientId": 36,
+      "name": "마른멸치",
+      "unit": "g",
+      "managementType": "PRESENCE",
+      "decimalPlaces": 0
+    },
+    {
+      "ingredientId": 31,
+      "name": "돼지 앞다리살",
+      "unit": "g",
+      "managementType": "QUANTITY",
+      "decimalPlaces": 0
+    },
+    {
+      "ingredientId": 32,
+      "name": "돼지 목살",
+      "unit": "g",
+      "managementType": "QUANTITY",
+      "decimalPlaces": 0
+    },
+    {
+      "ingredientId": 33,
+      "name": "삼겹살",
+      "unit": "g",
+      "managementType": "QUANTITY",
+      "decimalPlaces": 0
+    },
+    {
+      "ingredientId": 34,
+      "name": "삼겹살(수입)",
+      "unit": "g",
+      "managementType": "QUANTITY",
+      "decimalPlaces": 0
+    },
+    {
+      "ingredientId": 30,
+      "name": "소고기(수입)",
+      "unit": "g",
+      "managementType": "QUANTITY",
+      "decimalPlaces": 0
+    },
+    {
+      "ingredientId": 35,
+      "name": "닭고기",
+      "unit": "g",
+      "managementType": "QUANTITY",
+      "decimalPlaces": 0
+    },
+    {
+      "ingredientId": 25,
+      "name": "팽이버섯",
+      "unit": "g",
+      "managementType": "QUANTITY",
+      "decimalPlaces": 0
+    },
+    {
+      "ingredientId": 26,
+      "name": "느타리버섯",
+      "unit": "g",
+      "managementType": "QUANTITY",
+      "decimalPlaces": 0
+    },
+    {
+      "ingredientId": 27,
+      "name": "새송이버섯",
+      "unit": "g",
+      "managementType": "QUANTITY",
+      "decimalPlaces": 0
+    },
+    {
+      "ingredientId": 28,
+      "name": "양송이버섯",
+      "unit": "g",
+      "managementType": "QUANTITY",
+      "decimalPlaces": 0
+    },
+    {
+      "ingredientId": 29,
+      "name": "표고버섯",
+      "unit": "g",
+      "managementType": "QUANTITY",
+      "decimalPlaces": 0
+    },
+    {
+      "ingredientId": 39,
+      "name": "달걀",
+      "unit": "개",
+      "managementType": "QUANTITY",
+      "decimalPlaces": 0
+    },
+    {
+      "ingredientId": 40,
+      "name": "두부",
+      "unit": "g",
+      "managementType": "QUANTITY",
+      "decimalPlaces": 0
+    },
+    {
+      "ingredientId": 41,
+      "name": "우유",
+      "unit": "ml",
+      "managementType": "QUANTITY",
+      "decimalPlaces": 0
+    },
+    {
+      "ingredientId": 42,
+      "name": "김치",
+      "unit": "g",
+      "managementType": "QUANTITY",
+      "decimalPlaces": 0
+    },
+    {
+      "ingredientId": 38,
+      "name": "마른미역",
+      "unit": "g",
+      "managementType": "QUANTITY",
+      "decimalPlaces": 0
+    },
+    {
+      "ingredientId": 43,
+      "name": "맛김",
+      "unit": "g",
+      "managementType": "QUANTITY",
+      "decimalPlaces": 0
+    },
+    {
+      "ingredientId": 37,
+      "name": "북어",
+      "unit": "g",
+      "managementType": "QUANTITY",
+      "decimalPlaces": 0
+    },
+    {
+      "ingredientId": 1,
+      "name": "양파",
+      "unit": "g",
+      "managementType": "QUANTITY",
+      "decimalPlaces": 0
+    },
+    {
+      "ingredientId": 5,
+      "name": "대파",
+      "unit": "g",
+      "managementType": "QUANTITY",
+      "decimalPlaces": 0
+    },
+    {
+      "ingredientId": 17,
+      "name": "쪽파",
+      "unit": "g",
+      "managementType": "QUANTITY",
+      "decimalPlaces": 0
+    },
+    {
+      "ingredientId": 22,
+      "name": "마늘",
+      "unit": "g",
+      "managementType": "QUANTITY",
+      "decimalPlaces": 0
+    },
+    {
+      "ingredientId": 24,
+      "name": "콩나물",
+      "unit": "g",
+      "managementType": "QUANTITY",
+      "decimalPlaces": 0
+    },
+    {
+      "ingredientId": 2,
+      "name": "당근",
+      "unit": "g",
+      "managementType": "QUANTITY",
+      "decimalPlaces": 0
+    },
+    {
+      "ingredientId": 6,
+      "name": "고구마",
+      "unit": "g",
+      "managementType": "QUANTITY",
+      "decimalPlaces": 0
+    },
+    {
+      "ingredientId": 7,
+      "name": "감자",
+      "unit": "g",
+      "managementType": "QUANTITY",
+      "decimalPlaces": 0
+    },
+    {
+      "ingredientId": 13,
+      "name": "무",
+      "unit": "개",
+      "managementType": "QUANTITY",
+      "decimalPlaces": 1
+    },
+    {
+      "ingredientId": 4,
+      "name": "배추",
+      "unit": "개",
+      "managementType": "QUANTITY",
+      "decimalPlaces": 1
+    },
+    {
+      "ingredientId": 8,
+      "name": "양배추",
+      "unit": "개",
+      "managementType": "QUANTITY",
+      "decimalPlaces": 1
+    },
+    {
+      "ingredientId": 23,
+      "name": "양상추",
+      "unit": "g",
+      "managementType": "QUANTITY",
+      "decimalPlaces": 0
+    },
+    {
+      "ingredientId": 10,
+      "name": "상추",
+      "unit": "g",
+      "managementType": "QUANTITY",
+      "decimalPlaces": 0
+    },
+    {
+      "ingredientId": 20,
+      "name": "깻잎",
+      "unit": "g",
+      "managementType": "QUANTITY",
+      "decimalPlaces": 0
+    },
+    {
+      "ingredientId": 9,
+      "name": "시금치",
+      "unit": "g",
+      "managementType": "QUANTITY",
+      "decimalPlaces": 0
+    },
+    {
+      "ingredientId": 3,
+      "name": "애호박",
+      "unit": "개",
+      "managementType": "QUANTITY",
+      "decimalPlaces": 1
+    },
+    {
+      "ingredientId": 11,
+      "name": "오이",
+      "unit": "개",
+      "managementType": "QUANTITY",
+      "decimalPlaces": 1
+    },
+    {
+      "ingredientId": 14,
+      "name": "오이맛고추",
+      "unit": "g",
+      "managementType": "QUANTITY",
+      "decimalPlaces": 0
+    },
+    {
+      "ingredientId": 15,
+      "name": "꽈리고추",
+      "unit": "g",
+      "managementType": "QUANTITY",
+      "decimalPlaces": 0
+    },
+    {
+      "ingredientId": 16,
+      "name": "청양고추",
+      "unit": "g",
+      "managementType": "QUANTITY",
+      "decimalPlaces": 0
+    },
+    {
+      "ingredientId": 12,
+      "name": "토마토",
+      "unit": "g",
+      "managementType": "QUANTITY",
+      "decimalPlaces": 0
+    },
+    {
+      "ingredientId": 18,
+      "name": "가지",
+      "unit": "개",
+      "managementType": "QUANTITY",
+      "decimalPlaces": 1
+    },
+    {
+      "ingredientId": 19,
+      "name": "미나리",
+      "unit": "g",
+      "managementType": "QUANTITY",
+      "decimalPlaces": 0
+    },
+    {
+      "ingredientId": 21,
+      "name": "부추",
+      "unit": "g",
+      "managementType": "QUANTITY",
+      "decimalPlaces": 0
+    }
+  ],
+  "cases": [
+    {
+      "name": "basic",
+      "input": {
+        "weekStartDate": "2026-11-16",
+        "servings": 1,
+        "inventory": [
+          {
+            "ingredientId": 1,
+            "quantity": 300,
+            "present": null
+          },
+          {
+            "ingredientId": 2,
+            "quantity": 200,
+            "present": null
+          },
+          {
+            "ingredientId": 35,
+            "quantity": 400,
+            "present": null
+          },
+          {
+            "ingredientId": 39,
+            "quantity": 4,
+            "present": null
+          },
+          {
+            "ingredientId": 40,
+            "quantity": 300,
+            "present": null
+          },
+          {
+            "ingredientId": 24,
+            "quantity": 200,
+            "present": null
+          },
+          {
+            "ingredientId": 25,
+            "quantity": 150,
+            "present": null
+          },
+          {
+            "ingredientId": 45,
+            "quantity": null,
+            "present": true
+          },
+          {
+            "ingredientId": 57,
+            "quantity": null,
+            "present": true
+          },
+          {
+            "ingredientId": 44,
+            "quantity": null,
+            "present": true
+          },
+          {
+            "ingredientId": 51,
+            "quantity": null,
+            "present": true
+          },
+          {
+            "ingredientId": 46,
+            "quantity": null,
+            "present": true
+          },
+          {
+            "ingredientId": 52,
+            "quantity": null,
+            "present": true
+          },
+          {
+            "ingredientId": 54,
+            "quantity": null,
+            "present": true
+          },
+          {
+            "ingredientId": 48,
+            "quantity": null,
+            "present": true
+          }
+        ],
+        "priorityIngredientIds": [
+          24,
+          25
+        ],
+        "preferredIngredientIds": [
+          35
+        ],
+        "includeSoup": false
+      },
+      "response": {
+        "weekStartDate": "2026-11-16",
+        "servings": 1,
+        "days": [
+          {
+            "weekday": "MONDAY",
+            "type": "ONE",
+            "dishes": [
+              {
+                "name": "닭고기 콩나물 팽이버섯 간장덮밥",
+                "estimatedMinutes": 25,
+                "ingredients": [
+                  {
+                    "ingredientId": 35,
+                    "quantity": 150,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 24,
+                    "quantity": 100,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 25,
+                    "quantity": 75,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 57,
+                    "quantity": 10,
+                    "unit": "ml"
+                  },
+                  {
+                    "ingredientId": 44,
+                    "quantity": 5,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 51,
+                    "quantity": 3,
+                    "unit": "g"
+                  }
+                ]
+              }
+            ],
+            "soup": null,
+            "readySides": []
+          },
+          {
+            "weekday": "TUESDAY",
+            "type": "SIDE",
+            "dishes": [
+              {
+                "name": "콩나물무침",
+                "estimatedMinutes": 15,
+                "ingredients": [
+                  {
+                    "ingredientId": 24,
+                    "quantity": 100,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 44,
+                    "quantity": 3,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 45,
+                    "quantity": 2,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 48,
+                    "quantity": 2,
+                    "unit": "g"
+                  }
+                ]
+              },
+              {
+                "name": "두부 된장조림",
+                "estimatedMinutes": 20,
+                "ingredients": [
+                  {
+                    "ingredientId": 40,
+                    "quantity": 150,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 1,
+                    "quantity": 50,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 52,
+                    "quantity": 10,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 57,
+                    "quantity": 5,
+                    "unit": "ml"
+                  },
+                  {
+                    "ingredientId": 44,
+                    "quantity": 3,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 51,
+                    "quantity": 2,
+                    "unit": "g"
+                  }
+                ]
+              }
+            ],
+            "soup": null,
+            "readySides": []
+          },
+          {
+            "weekday": "WEDNESDAY",
+            "type": "ONE",
+            "dishes": [
+              {
+                "name": "두부 팽이버섯 간장덮밥",
+                "estimatedMinutes": 20,
+                "ingredients": [
+                  {
+                    "ingredientId": 40,
+                    "quantity": 150,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 25,
+                    "quantity": 75,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 1,
+                    "quantity": 50,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 57,
+                    "quantity": 10,
+                    "unit": "ml"
+                  },
+                  {
+                    "ingredientId": 44,
+                    "quantity": 3,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 51,
+                    "quantity": 3,
+                    "unit": "g"
+                  }
+                ]
+              }
+            ],
+            "soup": null,
+            "readySides": []
+          },
+          {
+            "weekday": "THURSDAY",
+            "type": "SIDE",
+            "dishes": [
+              {
+                "name": "닭고기 당근 간장조림",
+                "estimatedMinutes": 30,
+                "ingredients": [
+                  {
+                    "ingredientId": 35,
+                    "quantity": 150,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 2,
+                    "quantity": 80,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 1,
+                    "quantity": 50,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 57,
+                    "quantity": 12,
+                    "unit": "ml"
+                  },
+                  {
+                    "ingredientId": 44,
+                    "quantity": 5,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 51,
+                    "quantity": 4,
+                    "unit": "g"
+                  }
+                ]
+              },
+              {
+                "name": "달걀찜",
+                "estimatedMinutes": 15,
+                "ingredients": [
+                  {
+                    "ingredientId": 39,
+                    "quantity": 2,
+                    "unit": "개"
+                  },
+                  {
+                    "ingredientId": 45,
+                    "quantity": 1,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 57,
+                    "quantity": 3,
+                    "unit": "ml"
+                  }
+                ]
+              }
+            ],
+            "soup": null,
+            "readySides": []
+          },
+          {
+            "weekday": "FRIDAY",
+            "type": "SIDE",
+            "dishes": [
+              {
+                "name": "감자조림",
+                "estimatedMinutes": 25,
+                "ingredients": [
+                  {
+                    "ingredientId": 7,
+                    "quantity": 150,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 57,
+                    "quantity": 10,
+                    "unit": "ml"
+                  },
+                  {
+                    "ingredientId": 44,
+                    "quantity": 3,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 51,
+                    "quantity": 3,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 48,
+                    "quantity": 1,
+                    "unit": "g"
+                  }
+                ]
+              },
+              {
+                "name": "달걀장조림",
+                "estimatedMinutes": 25,
+                "ingredients": [
+                  {
+                    "ingredientId": 39,
+                    "quantity": 2,
+                    "unit": "개"
+                  },
+                  {
+                    "ingredientId": 57,
+                    "quantity": 12,
+                    "unit": "ml"
+                  },
+                  {
+                    "ingredientId": 44,
+                    "quantity": 3,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 51,
+                    "quantity": 3,
+                    "unit": "g"
+                  }
+                ]
+              }
+            ],
+            "soup": null,
+            "readySides": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "no-mushroom-meat",
+      "input": {
+        "weekStartDate": "2026-11-16",
+        "servings": 1,
+        "inventory": [
+          {
+            "ingredientId": 44,
+            "quantity": null,
+            "present": true
+          },
+          {
+            "ingredientId": 45,
+            "quantity": null,
+            "present": true
+          },
+          {
+            "ingredientId": 53,
+            "quantity": null,
+            "present": true
+          },
+          {
+            "ingredientId": 51,
+            "quantity": null,
+            "present": true
+          },
+          {
+            "ingredientId": 57,
+            "quantity": null,
+            "present": true
+          },
+          {
+            "ingredientId": 54,
+            "quantity": null,
+            "present": true
+          },
+          {
+            "ingredientId": 55,
+            "quantity": null,
+            "present": true
+          },
+          {
+            "ingredientId": 56,
+            "quantity": null,
+            "present": true
+          },
+          {
+            "ingredientId": 47,
+            "quantity": null,
+            "present": true
+          },
+          {
+            "ingredientId": 46,
+            "quantity": null,
+            "present": true
+          },
+          {
+            "ingredientId": 52,
+            "quantity": null,
+            "present": true
+          },
+          {
+            "ingredientId": 49,
+            "quantity": null,
+            "present": true
+          },
+          {
+            "ingredientId": 58,
+            "quantity": null,
+            "present": true
+          },
+          {
+            "ingredientId": 48,
+            "quantity": null,
+            "present": true
+          },
+          {
+            "ingredientId": 50,
+            "quantity": null,
+            "present": true
+          },
+          {
+            "ingredientId": 36,
+            "quantity": null,
+            "present": true
+          },
+          {
+            "ingredientId": 39,
+            "quantity": 6,
+            "present": null
+          },
+          {
+            "ingredientId": 40,
+            "quantity": 300,
+            "present": null
+          },
+          {
+            "ingredientId": 41,
+            "quantity": 500,
+            "present": null
+          },
+          {
+            "ingredientId": 42,
+            "quantity": 300,
+            "present": null
+          },
+          {
+            "ingredientId": 38,
+            "quantity": 20,
+            "present": null
+          },
+          {
+            "ingredientId": 43,
+            "quantity": 20,
+            "present": null
+          },
+          {
+            "ingredientId": 37,
+            "quantity": 100,
+            "present": null
+          },
+          {
+            "ingredientId": 1,
+            "quantity": 300,
+            "present": null
+          },
+          {
+            "ingredientId": 5,
+            "quantity": 300,
+            "present": null
+          },
+          {
+            "ingredientId": 17,
+            "quantity": 300,
+            "present": null
+          },
+          {
+            "ingredientId": 22,
+            "quantity": 300,
+            "present": null
+          },
+          {
+            "ingredientId": 24,
+            "quantity": 300,
+            "present": null
+          },
+          {
+            "ingredientId": 2,
+            "quantity": 300,
+            "present": null
+          },
+          {
+            "ingredientId": 6,
+            "quantity": 300,
+            "present": null
+          },
+          {
+            "ingredientId": 7,
+            "quantity": 300,
+            "present": null
+          },
+          {
+            "ingredientId": 13,
+            "quantity": 1,
+            "present": null
+          },
+          {
+            "ingredientId": 4,
+            "quantity": 1,
+            "present": null
+          },
+          {
+            "ingredientId": 8,
+            "quantity": 1,
+            "present": null
+          },
+          {
+            "ingredientId": 23,
+            "quantity": 300,
+            "present": null
+          },
+          {
+            "ingredientId": 10,
+            "quantity": 300,
+            "present": null
+          },
+          {
+            "ingredientId": 20,
+            "quantity": 300,
+            "present": null
+          },
+          {
+            "ingredientId": 9,
+            "quantity": 300,
+            "present": null
+          },
+          {
+            "ingredientId": 3,
+            "quantity": 1,
+            "present": null
+          },
+          {
+            "ingredientId": 11,
+            "quantity": 1,
+            "present": null
+          },
+          {
+            "ingredientId": 14,
+            "quantity": 300,
+            "present": null
+          },
+          {
+            "ingredientId": 15,
+            "quantity": 300,
+            "present": null
+          },
+          {
+            "ingredientId": 16,
+            "quantity": 300,
+            "present": null
+          },
+          {
+            "ingredientId": 12,
+            "quantity": 300,
+            "present": null
+          },
+          {
+            "ingredientId": 18,
+            "quantity": 1,
+            "present": null
+          },
+          {
+            "ingredientId": 19,
+            "quantity": 300,
+            "present": null
+          },
+          {
+            "ingredientId": 21,
+            "quantity": 300,
+            "present": null
+          }
+        ],
+        "priorityIngredientIds": [],
+        "preferredIngredientIds": [],
+        "includeSoup": false
+      },
+      "response": {
+        "weekStartDate": "2026-11-16",
+        "servings": 1,
+        "days": [
+          {
+            "weekday": "MONDAY",
+            "type": "ONE",
+            "dishes": [
+              {
+                "name": "두부채소덮밥",
+                "estimatedMinutes": 25,
+                "ingredients": [
+                  {
+                    "ingredientId": 40,
+                    "quantity": 150,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 1,
+                    "quantity": 50,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 2,
+                    "quantity": 30,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 5,
+                    "quantity": 10,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 44,
+                    "quantity": 3,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 57,
+                    "quantity": 10,
+                    "unit": "ml"
+                  },
+                  {
+                    "ingredientId": 58,
+                    "quantity": 5,
+                    "unit": "ml"
+                  },
+                  {
+                    "ingredientId": 51,
+                    "quantity": 2,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 48,
+                    "quantity": 2,
+                    "unit": "g"
+                  }
+                ]
+              }
+            ],
+            "soup": null,
+            "readySides": [
+              {
+                "ingredientId": 42,
+                "quantity": 40,
+                "unit": "g"
+              }
+            ]
+          },
+          {
+            "weekday": "TUESDAY",
+            "type": "SIDE",
+            "dishes": [
+              {
+                "name": "새우젓 달걀찜",
+                "estimatedMinutes": 15,
+                "ingredients": [
+                  {
+                    "ingredientId": 39,
+                    "quantity": 2,
+                    "unit": "개"
+                  },
+                  {
+                    "ingredientId": 49,
+                    "quantity": 3,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 17,
+                    "quantity": 10,
+                    "unit": "g"
+                  }
+                ]
+              },
+              {
+                "name": "감자조림",
+                "estimatedMinutes": 25,
+                "ingredients": [
+                  {
+                    "ingredientId": 7,
+                    "quantity": 180,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 57,
+                    "quantity": 12,
+                    "unit": "ml"
+                  },
+                  {
+                    "ingredientId": 58,
+                    "quantity": 5,
+                    "unit": "ml"
+                  },
+                  {
+                    "ingredientId": 51,
+                    "quantity": 4,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 44,
+                    "quantity": 2,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 5,
+                    "quantity": 8,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 48,
+                    "quantity": 2,
+                    "unit": "g"
+                  }
+                ]
+              }
+            ],
+            "soup": null,
+            "readySides": []
+          },
+          {
+            "weekday": "WEDNESDAY",
+            "type": "ONE",
+            "dishes": [
+              {
+                "name": "달걀양파덮밥",
+                "estimatedMinutes": 20,
+                "ingredients": [
+                  {
+                    "ingredientId": 39,
+                    "quantity": 2,
+                    "unit": "개"
+                  },
+                  {
+                    "ingredientId": 1,
+                    "quantity": 100,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 5,
+                    "quantity": 10,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 57,
+                    "quantity": 12,
+                    "unit": "ml"
+                  },
+                  {
+                    "ingredientId": 58,
+                    "quantity": 5,
+                    "unit": "ml"
+                  },
+                  {
+                    "ingredientId": 51,
+                    "quantity": 3,
+                    "unit": "g"
+                  }
+                ]
+              }
+            ],
+            "soup": null,
+            "readySides": [
+              {
+                "ingredientId": 43,
+                "quantity": 4,
+                "unit": "g"
+              }
+            ]
+          },
+          {
+            "weekday": "THURSDAY",
+            "type": "SIDE",
+            "dishes": [
+              {
+                "name": "양배추찜 된장양념",
+                "estimatedMinutes": 20,
+                "ingredients": [
+                  {
+                    "ingredientId": 8,
+                    "quantity": 0.2,
+                    "unit": "개"
+                  },
+                  {
+                    "ingredientId": 52,
+                    "quantity": 12,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 44,
+                    "quantity": 2,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 5,
+                    "quantity": 8,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 48,
+                    "quantity": 2,
+                    "unit": "g"
+                  }
+                ]
+              },
+              {
+                "name": "가지찜무침",
+                "estimatedMinutes": 20,
+                "ingredients": [
+                  {
+                    "ingredientId": 18,
+                    "quantity": 0.5,
+                    "unit": "개"
+                  },
+                  {
+                    "ingredientId": 57,
+                    "quantity": 8,
+                    "unit": "ml"
+                  },
+                  {
+                    "ingredientId": 44,
+                    "quantity": 2,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 17,
+                    "quantity": 8,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 48,
+                    "quantity": 2,
+                    "unit": "g"
+                  }
+                ]
+              }
+            ],
+            "soup": null,
+            "readySides": []
+          },
+          {
+            "weekday": "FRIDAY",
+            "type": "SIDE",
+            "dishes": [
+              {
+                "name": "북어채고추장무침",
+                "estimatedMinutes": 15,
+                "ingredients": [
+                  {
+                    "ingredientId": 37,
+                    "quantity": 30,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 46,
+                    "quantity": 8,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 57,
+                    "quantity": 5,
+                    "unit": "ml"
+                  },
+                  {
+                    "ingredientId": 58,
+                    "quantity": 5,
+                    "unit": "ml"
+                  },
+                  {
+                    "ingredientId": 51,
+                    "quantity": 3,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 44,
+                    "quantity": 2,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 48,
+                    "quantity": 2,
+                    "unit": "g"
+                  }
+                ]
+              },
+              {
+                "name": "콩나물무침",
+                "estimatedMinutes": 15,
+                "ingredients": [
+                  {
+                    "ingredientId": 24,
+                    "quantity": 150,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 45,
+                    "quantity": 2,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 44,
+                    "quantity": 2,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 5,
+                    "quantity": 8,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 48,
+                    "quantity": 2,
+                    "unit": "g"
+                  }
+                ]
+              }
+            ],
+            "soup": null,
+            "readySides": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "selected-14",
+      "input": {
+        "weekStartDate": "2026-11-16",
+        "servings": 1,
+        "inventory": [
+          {
+            "ingredientId": 45,
+            "quantity": null,
+            "present": true
+          },
+          {
+            "ingredientId": 53,
+            "quantity": null,
+            "present": true
+          },
+          {
+            "ingredientId": 51,
+            "quantity": null,
+            "present": true
+          },
+          {
+            "ingredientId": 57,
+            "quantity": null,
+            "present": true
+          },
+          {
+            "ingredientId": 47,
+            "quantity": null,
+            "present": true
+          },
+          {
+            "ingredientId": 46,
+            "quantity": null,
+            "present": true
+          },
+          {
+            "ingredientId": 52,
+            "quantity": null,
+            "present": true
+          },
+          {
+            "ingredientId": 33,
+            "quantity": 300,
+            "present": null
+          },
+          {
+            "ingredientId": 39,
+            "quantity": 6,
+            "present": null
+          },
+          {
+            "ingredientId": 41,
+            "quantity": 500,
+            "present": null
+          },
+          {
+            "ingredientId": 42,
+            "quantity": 300,
+            "present": null
+          },
+          {
+            "ingredientId": 38,
+            "quantity": 20,
+            "present": null
+          },
+          {
+            "ingredientId": 1,
+            "quantity": 300,
+            "present": null
+          },
+          {
+            "ingredientId": 5,
+            "quantity": 300,
+            "present": null
+          }
+        ],
+        "priorityIngredientIds": [],
+        "preferredIngredientIds": [],
+        "includeSoup": false
+      },
+      "response": {
+        "weekStartDate": "2026-11-16",
+        "servings": 1,
+        "days": [
+          {
+            "weekday": "MONDAY",
+            "type": "ONE",
+            "dishes": [
+              {
+                "name": "김치돼지고기덮밥",
+                "estimatedMinutes": 20,
+                "ingredients": [
+                  {
+                    "ingredientId": 33,
+                    "quantity": 100,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 42,
+                    "quantity": 100,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 1,
+                    "quantity": 50,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 5,
+                    "quantity": 20,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 57,
+                    "quantity": 10,
+                    "unit": "ml"
+                  },
+                  {
+                    "ingredientId": 47,
+                    "quantity": 2,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 51,
+                    "quantity": 2,
+                    "unit": "g"
+                  }
+                ]
+              }
+            ],
+            "soup": null,
+            "readySides": []
+          },
+          {
+            "weekday": "TUESDAY",
+            "type": "ONE",
+            "dishes": [
+              {
+                "name": "두부달걀간장덮밥",
+                "estimatedMinutes": 20,
+                "ingredients": [
+                  {
+                    "ingredientId": 40,
+                    "quantity": 150,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 39,
+                    "quantity": 1,
+                    "unit": "개"
+                  },
+                  {
+                    "ingredientId": 1,
+                    "quantity": 40,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 5,
+                    "quantity": 15,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 57,
+                    "quantity": 10,
+                    "unit": "ml"
+                  },
+                  {
+                    "ingredientId": 51,
+                    "quantity": 2,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 45,
+                    "quantity": 1,
+                    "unit": "g"
+                  }
+                ]
+              }
+            ],
+            "soup": null,
+            "readySides": []
+          },
+          {
+            "weekday": "WEDNESDAY",
+            "type": "ONE",
+            "dishes": [
+              {
+                "name": "감자돼지고기조림덮밥",
+                "estimatedMinutes": 30,
+                "ingredients": [
+                  {
+                    "ingredientId": 33,
+                    "quantity": 70,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 7,
+                    "quantity": 150,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 1,
+                    "quantity": 40,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 5,
+                    "quantity": 15,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 57,
+                    "quantity": 10,
+                    "unit": "ml"
+                  },
+                  {
+                    "ingredientId": 51,
+                    "quantity": 3,
+                    "unit": "g"
+                  }
+                ]
+              }
+            ],
+            "soup": null,
+            "readySides": []
+          },
+          {
+            "weekday": "THURSDAY",
+            "type": "ONE",
+            "dishes": [
+              {
+                "name": "콩나물돼지고기덮밥",
+                "estimatedMinutes": 20,
+                "ingredients": [
+                  {
+                    "ingredientId": 33,
+                    "quantity": 70,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 24,
+                    "quantity": 120,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 5,
+                    "quantity": 20,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 57,
+                    "quantity": 10,
+                    "unit": "ml"
+                  },
+                  {
+                    "ingredientId": 45,
+                    "quantity": 1,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 47,
+                    "quantity": 2,
+                    "unit": "g"
+                  }
+                ]
+              }
+            ],
+            "soup": null,
+            "readySides": []
+          },
+          {
+            "weekday": "FRIDAY",
+            "type": "ONE",
+            "dishes": [
+              {
+                "name": "양파달걀덮밥",
+                "estimatedMinutes": 15,
+                "ingredients": [
+                  {
+                    "ingredientId": 39,
+                    "quantity": 2,
+                    "unit": "개"
+                  },
+                  {
+                    "ingredientId": 1,
+                    "quantity": 100,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 5,
+                    "quantity": 20,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 57,
+                    "quantity": 10,
+                    "unit": "ml"
+                  },
+                  {
+                    "ingredientId": 51,
+                    "quantity": 2,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 45,
+                    "quantity": 1,
+                    "unit": "g"
+                  }
+                ]
+              }
+            ],
+            "soup": null,
+            "readySides": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "soup",
+      "input": {
+        "weekStartDate": "2026-11-16",
+        "servings": 1,
+        "inventory": [
+          {
+            "ingredientId": 45,
+            "quantity": null,
+            "present": true
+          },
+          {
+            "ingredientId": 53,
+            "quantity": null,
+            "present": true
+          },
+          {
+            "ingredientId": 51,
+            "quantity": null,
+            "present": true
+          },
+          {
+            "ingredientId": 57,
+            "quantity": null,
+            "present": true
+          },
+          {
+            "ingredientId": 47,
+            "quantity": null,
+            "present": true
+          },
+          {
+            "ingredientId": 46,
+            "quantity": null,
+            "present": true
+          },
+          {
+            "ingredientId": 52,
+            "quantity": null,
+            "present": true
+          },
+          {
+            "ingredientId": 33,
+            "quantity": 300,
+            "present": null
+          },
+          {
+            "ingredientId": 39,
+            "quantity": 6,
+            "present": null
+          },
+          {
+            "ingredientId": 41,
+            "quantity": 500,
+            "present": null
+          },
+          {
+            "ingredientId": 42,
+            "quantity": 300,
+            "present": null
+          },
+          {
+            "ingredientId": 38,
+            "quantity": 20,
+            "present": null
+          },
+          {
+            "ingredientId": 1,
+            "quantity": 300,
+            "present": null
+          },
+          {
+            "ingredientId": 5,
+            "quantity": 300,
+            "present": null
+          }
+        ],
+        "priorityIngredientIds": [],
+        "preferredIngredientIds": [],
+        "includeSoup": true
+      },
+      "response": {
+        "weekStartDate": "2026-11-16",
+        "servings": 1,
+        "days": [
+          {
+            "weekday": "MONDAY",
+            "type": "SOUP",
+            "soup": {
+              "name": "미역국",
+              "ingredients": [
+                {
+                  "ingredientId": 38,
+                  "quantity": 5,
+                  "unit": "g"
+                }
+              ],
+              "estimatedMinutes": 15
+            },
+            "dishes": [
+              {
+                "name": "달걀말이",
+                "ingredients": [
+                  {
+                    "ingredientId": 39,
+                    "quantity": 2,
+                    "unit": "개"
+                  }
+                ],
+                "estimatedMinutes": 10
+              }
+            ],
+            "readySides": []
+          },
+          {
+            "weekday": "TUESDAY",
+            "type": "ONE",
+            "dishes": [
+              {
+                "name": "두부달걀간장덮밥",
+                "estimatedMinutes": 20,
+                "ingredients": [
+                  {
+                    "ingredientId": 40,
+                    "quantity": 150,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 39,
+                    "quantity": 1,
+                    "unit": "개"
+                  },
+                  {
+                    "ingredientId": 1,
+                    "quantity": 40,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 5,
+                    "quantity": 15,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 57,
+                    "quantity": 10,
+                    "unit": "ml"
+                  },
+                  {
+                    "ingredientId": 51,
+                    "quantity": 2,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 45,
+                    "quantity": 1,
+                    "unit": "g"
+                  }
+                ]
+              }
+            ],
+            "soup": null,
+            "readySides": []
+          },
+          {
+            "weekday": "WEDNESDAY",
+            "type": "ONE",
+            "dishes": [
+              {
+                "name": "감자돼지고기조림덮밥",
+                "estimatedMinutes": 30,
+                "ingredients": [
+                  {
+                    "ingredientId": 33,
+                    "quantity": 70,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 7,
+                    "quantity": 150,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 1,
+                    "quantity": 40,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 5,
+                    "quantity": 15,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 57,
+                    "quantity": 10,
+                    "unit": "ml"
+                  },
+                  {
+                    "ingredientId": 51,
+                    "quantity": 3,
+                    "unit": "g"
+                  }
+                ]
+              }
+            ],
+            "soup": null,
+            "readySides": []
+          },
+          {
+            "weekday": "THURSDAY",
+            "type": "ONE",
+            "dishes": [
+              {
+                "name": "콩나물돼지고기덮밥",
+                "estimatedMinutes": 20,
+                "ingredients": [
+                  {
+                    "ingredientId": 33,
+                    "quantity": 70,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 24,
+                    "quantity": 120,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 5,
+                    "quantity": 20,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 57,
+                    "quantity": 10,
+                    "unit": "ml"
+                  },
+                  {
+                    "ingredientId": 45,
+                    "quantity": 1,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 47,
+                    "quantity": 2,
+                    "unit": "g"
+                  }
+                ]
+              }
+            ],
+            "soup": null,
+            "readySides": []
+          },
+          {
+            "weekday": "FRIDAY",
+            "type": "ONE",
+            "dishes": [
+              {
+                "name": "양파달걀덮밥",
+                "estimatedMinutes": 15,
+                "ingredients": [
+                  {
+                    "ingredientId": 39,
+                    "quantity": 2,
+                    "unit": "개"
+                  },
+                  {
+                    "ingredientId": 1,
+                    "quantity": 100,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 5,
+                    "quantity": 20,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 57,
+                    "quantity": 10,
+                    "unit": "ml"
+                  },
+                  {
+                    "ingredientId": 51,
+                    "quantity": 2,
+                    "unit": "g"
+                  },
+                  {
+                    "ingredientId": 45,
+                    "quantity": 1,
+                    "unit": "g"
+                  }
+                ]
+              }
+            ],
+            "soup": null,
+            "readySides": []
+          }
+        ]
+      }
+    }
+  ]
+}
