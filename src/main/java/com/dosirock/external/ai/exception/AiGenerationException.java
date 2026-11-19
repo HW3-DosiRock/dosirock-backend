@@ -8,7 +8,9 @@ import java.time.Duration;
 @Getter
 public class AiGenerationException extends RuntimeException {
 
+    // 호출 실패 원인, 재시도 가능 여부와 안내 문구의 판정 기준
     private final Reason reason;
+    // 제공자가 안내한 재시도 대기시간, 미제공 시 null
     private final Duration retryAfter;
     // 미완료 응답의 사유 코드, 미제공 시 null
     private final String incompleteReason;
@@ -54,7 +56,8 @@ public class AiGenerationException extends RuntimeException {
         INTERRUPTED(false, "AI 호출이 중단됐습니다."),
         REFUSAL(false, "AI가 요청에 대한 응답을 거절했습니다."),
         INCOMPLETE(false, "AI 응답이 완료되지 않았습니다."),
-        INVALID_RESPONSE(true, "AI 응답 형식을 확인할 수 없습니다.");
+        INVALID_RESPONSE(true, "AI 응답 형식을 확인할 수 없습니다."),
+        VALIDATION_FAILED(false, "AI 주간 제안이 검증 기준을 충족하지 못했습니다.");
 
         private final boolean retryable;
         private final String message;

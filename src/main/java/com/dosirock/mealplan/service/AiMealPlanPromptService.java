@@ -20,7 +20,9 @@ import java.util.List;
 public class AiMealPlanPromptService {
 
     private final ObjectMapper mapper;
+    // 입력 검증과 재료 기준 구성을 공유
     private final AiMealPlanValidationService validation;
+    // 기동 시 한 번 읽어 호출마다 재사용하는 저장소 지침과 스키마 및 상품 범위
     private final String instructions;
     private final JsonNode schema;
     private final JsonNode productScopes;
@@ -107,7 +109,12 @@ public class AiMealPlanPromptService {
                 .path("properties")
                 .path("ingredientId"))
                 .set("enum", mapper.valueToTree(readyIds.stream().sorted().toList()));
-        return new OpenAiRequest(instructions, mapper.writeValueAsString(input), "weekly_meal_plan", outputSchema);
+        return new OpenAiRequest(
+                instructions,
+                mapper.writeValueAsString(input),
+                "weekly_meal_plan",
+                outputSchema
+        );
     }
 
     // 직전 출력과 구체적인 위반 내용을 데이터로 추가한 재요청 구성
@@ -126,7 +133,10 @@ public class AiMealPlanPromptService {
         feedback.put("previousOutput", previousOutput);
         feedback.set("errors", mapper.valueToTree(errors));
         return new OpenAiRequest(
-                original.instructions(), mapper.writeValueAsString(input), original.schemaName(), original.schema()
+                original.instructions(),
+                mapper.writeValueAsString(input),
+                original.schemaName(),
+                original.schema()
         );
     }
 

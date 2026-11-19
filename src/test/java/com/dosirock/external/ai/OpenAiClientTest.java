@@ -238,9 +238,24 @@ class OpenAiClientTest {
     void 필수_호출_문자열_누락_거부(String missing) {
         OpenAiRequest request = 요청();
         List<OpenAiRequest> invalid = List.of(
-                new OpenAiRequest(missing, request.input(), request.schemaName(), request.schema()),
-                new OpenAiRequest(request.instructions(), missing, request.schemaName(), request.schema()),
-                new OpenAiRequest(request.instructions(), request.input(), missing, request.schema())
+                new OpenAiRequest(
+                        missing,
+                        request.input(),
+                        request.schemaName(),
+                        request.schema()
+                ),
+                new OpenAiRequest(
+                        request.instructions(),
+                        missing,
+                        request.schemaName(),
+                        request.schema()
+                ),
+                new OpenAiRequest(
+                        request.instructions(),
+                        request.input(),
+                        missing,
+                        request.schema()
+                )
         );
         for (OpenAiRequest value : invalid) {
             assertThatThrownBy(() -> client.generate(value, TIMEOUT)).isInstanceOf(AiGenerationException.class);

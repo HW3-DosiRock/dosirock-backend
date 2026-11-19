@@ -94,7 +94,7 @@ class AiMealPlanValidationServiceTest {
         assertInvalid(input(), plan.toString(), null);
     }
 
-    // 국물 선택 여부와 최대 이틀 규칙의 독립적인 거부 확인
+    // 국물 미선택과 주 3회 상한 초과의 독립적인 거부 확인
     @Test
     @DisplayName("국물 미선택과 주간 국물 횟수 초과의 거부")
     void 국물_미선택과_주간_국물_횟수_초과의_거부() {

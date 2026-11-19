@@ -32,6 +32,7 @@ public class AiMealPlanValidationService {
 
     private final Validator validator;
     private final ObjectMapper mapper;
+    // 공통 설정을 건드리지 않고 추가 필드와 필드 누락 및 실수 보정을 거부
     private final ObjectReader reader;
 
     // 생성자: 공통 JSON 설정을 변경하지 않는 응답 전용 Reader 구성
@@ -171,13 +172,18 @@ public class AiMealPlanValidationService {
                 if (!menuNames.add(normalizedName)) {
                     errors.add(dishPath + ".name: 같은 조리 메뉴를 중복하지 마세요.");
                 }
-                // 그대로 내는 상비반찬(김치, 맛김)를 요리 한 칸으로 세어 반찬 개수를 채우는 경우 거부
+                // 그대로 내는 상비 반찬(김치, 맛김)을 요리 한 칸으로 세어 반찬 개수를 채우는 경우 거부
                 if (readyIds.stream().anyMatch(id -> ingredients.get(id).name().equals(dish.name().strip()))) {
                     errors.add(dishPath + ".name: 그대로 내는 상비 반찬은 readySides로 전달해 주세요.");
                 }
                 for (int amountIndex = 0; amountIndex < dish.ingredients().size(); amountIndex++) {
-                    validateAmount(dish.ingredients().get(amountIndex), ingredients,
-                            dishPath + ".ingredients[" + amountIndex + "]", used, errors);
+                    validateAmount(
+                            dish.ingredients().get(amountIndex),
+                            ingredients,
+                            dishPath + ".ingredients[" + amountIndex + "]",
+                            used,
+                            errors
+                    );
                 }
             }
             // 조리 요리 개수와 메뉴 중복에서는 제외하되 같은 날의 상비 반찬 중복은 거부
@@ -188,7 +194,13 @@ public class AiMealPlanValidationService {
                 if (!readyIds.contains(amount.ingredientId()) || !seenReady.add(amount.ingredientId())) {
                     errors.add(amountPath + ": 허용 상비 반찬을 하루에 각각 한 번만 사용해 주세요.");
                 }
-                validateAmount(amount, ingredients, amountPath, used, errors);
+                validateAmount(
+                        amount,
+                        ingredients,
+                        amountPath,
+                        used,
+                        errors
+                );
             }
             // 요일별 사용 재료는 추천 조건의 사용 일수와 추가 재료 집계에 재사용
             usedByDay.add(used);
@@ -285,6 +297,7 @@ public class AiMealPlanValidationService {
 
     // 통과한 응답 또는 재요청에 쓸 오류 목록
     public record ValidationResult(AiMealPlanResponse response, List<String> errors) {
+        // 생성자: 원본 오류 목록 변경의 영향을 막는 불변 복사본 보관
         public ValidationResult {
             errors = List.copyOf(errors);
         }
