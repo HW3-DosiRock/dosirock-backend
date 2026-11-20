@@ -35,6 +35,21 @@ public final class MealPlanTestData {
         return new AiMealPlanResponse(input.weekStartDate(), 1, List.copyOf(days));
     }
 
+    // 기존 구성과 구별되는 메뉴 이름을 가진 전체 교체용 응답
+    public static AiMealPlanResponse regenerated(AiMealPlanRequest input) {
+        var source = result(input);
+        var days = source.days().stream().map(day -> new AiMealPlanResponse.Day(
+                day.weekday(),
+                day.type(),
+                day.soup() == null ? null : new AiMealPlanResponse.Dish(
+                        "교체 " + day.soup().name(), day.soup().ingredients(), day.soup().estimatedMinutes()),
+                day.dishes().stream().map(dish -> new AiMealPlanResponse.Dish(
+                        "교체 " + dish.name(), dish.ingredients(), dish.estimatedMinutes())).toList(),
+                day.readySides()
+        )).toList();
+        return new AiMealPlanResponse(input.weekStartDate(), 1, days);
+    }
+
     // 재료명으로 입력 목록의 실제 식별자와 기준 단위 사용
     private static AiMealPlanResponse.Amount amount(AiMealPlanRequest input, String name, String quantity) {
         var ingredient = input.allowedIngredients().stream()

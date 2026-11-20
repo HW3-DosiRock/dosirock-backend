@@ -18,8 +18,10 @@ public record CurrentMealPlanResponse(
         LocalDate defaultSelectedDate,
         @Schema(description = "저장된 주간 계획, NONE이면 null", types = {"object", "null"})
         MealPlanResponse plan,
-        @Schema(description = "제안과 다시 제안 전체의 남은 일일 이용 횟수", minimum = "0", maximum = "15")
+        @Schema(description = "전체 제안의 남은 일일 이용 횟수", minimum = "0", maximum = "15")
         int remainingDailyCount,
+        @Schema(description = "주간 계획 다시 제안의 남은 일일 횟수", minimum = "0", maximum = "2")
+        int remainingWeeklyResuggestionCount,
         @Schema(description = "다음 한국 자정의 초기화 시각", example = "2026-11-23T15:00:00Z")
         Instant resetsAt
 ) {

@@ -17,6 +17,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -48,7 +49,8 @@ class MealPlanServiceTest {
             List.of(),
             false
     );
-    private final MealPlanStorageService.GenerationSnapshot snapshot = new MealPlanStorageService.GenerationSnapshot(input, 3);
+    private final MealPlanStorageService.GenerationSnapshot snapshot =
+            new MealPlanStorageService.GenerationSnapshot(input, 3);
     private final AiMealPlanResponse generated = new AiMealPlanResponse(input.weekStartDate(), 1, List.of());
 
     // 입력과 생성 결과를 변경하지 않고 저장까지 전달하는 흐름 검증
@@ -73,7 +75,8 @@ class MealPlanServiceTest {
         when(generation.generate(input)).thenThrow(new AiGenerationException(reason)).thenReturn(generated);
         ErrorCode expected = switch (reason) {
             case TIMEOUT -> ErrorCode.MEALPLAN_GENERATION_TIMEOUT;
-            case SERVER_ERROR, NETWORK_ERROR, RATE_LIMITED, LOCAL_CAPACITY, INTERRUPTED -> ErrorCode.MEALPLAN_GENERATION_UNAVAILABLE;
+            case SERVER_ERROR, NETWORK_ERROR, RATE_LIMITED, LOCAL_CAPACITY, INTERRUPTED ->
+                    ErrorCode.MEALPLAN_GENERATION_UNAVAILABLE;
             case VALIDATION_FAILED, INVALID_RESPONSE, REFUSAL, INCOMPLETE -> ErrorCode.MEALPLAN_GENERATION_FAILED;
             default -> ErrorCode.INTERNAL_SERVER_ERROR;
         };
@@ -94,7 +97,8 @@ class MealPlanServiceTest {
     void 저장_실패_후_생성_진행_해제() {
         when(storage.prepare(1L, session, request)).thenReturn(snapshot);
         when(generation.generate(input)).thenReturn(generated);
-        when(storage.save(1L, session, snapshot, generated)).thenThrow(new IllegalStateException()).thenReturn(response());
+        when(storage.save(1L, session, snapshot, generated))
+                .thenThrow(new IllegalStateException()).thenReturn(response());
 
         assertThrows(IllegalStateException.class, () -> service.create(1L, session, request));
         assertThat(service.create(1L, session, request)).isEqualTo(response());
@@ -119,7 +123,8 @@ class MealPlanServiceTest {
         try {
             var first = executor.submit(() -> service.create(1L, session, request));
             assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
-            BusinessException exception = assertThrows(BusinessException.class, () -> service.create(1L, session, request));
+            BusinessException exception = assertThrows(BusinessException.class, () ->
+                    service.create(1L, session, request));
             assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.MEALPLAN_GENERATION_IN_PROGRESS);
             release.countDown();
             first.get(5, TimeUnit.SECONDS);
@@ -132,6 +137,78 @@ class MealPlanServiceTest {
         }
     }
 
+    // 기존 구성과 변경 조건을 주간 계획 다시 제안과 저장에 전달하는지 확인
+    @Test
+    @DisplayName("주간 계획 다시 제안의 입력과 AI 및 저장 연결")
+    void 주간_계획_다시_제안의_입력과_AI_및_저장_연결() {
+        var previous = new MealPlanStorageService.RegenerationSnapshot(input, 3, generated, Set.of(1L));
+        when(storage.prepareRegeneration(1L, session, 7L, request)).thenReturn(previous);
+        when(generation.regenerate(input, generated)).thenReturn(generated);
+        when(storage.saveRegeneration(1L, session, 7L, previous, generated)).thenReturn(response());
+
+        assertThat(service.regenerate(1L, session, 7L, request)).isEqualTo(response());
+        verify(storage).saveRegeneration(1L, session, 7L, previous, generated);
+    }
+
+    // 다시 제안에서도 기존 생성과 같은 공개 오류 변환 및 실패 후 재시도 허용 검증
+    @ParameterizedTest
+    @EnumSource(Reason.class)
+    @DisplayName("다시 제안 AI 실패의 오류 변환과 진행 해제")
+    void 다시_제안_AI_실패의_오류_변환과_진행_해제(Reason reason) {
+        var previous = new MealPlanStorageService.RegenerationSnapshot(input, 3, generated, Set.of(1L));
+        when(storage.prepareRegeneration(1L, session, 7L, request)).thenReturn(previous);
+        when(generation.regenerate(input, generated)).thenThrow(new AiGenerationException(reason)).thenReturn(generated);
+
+        ErrorCode expected = switch (reason) {
+            case TIMEOUT -> ErrorCode.MEALPLAN_GENERATION_TIMEOUT;
+            case SERVER_ERROR, NETWORK_ERROR, RATE_LIMITED, LOCAL_CAPACITY, INTERRUPTED ->
+                    ErrorCode.MEALPLAN_GENERATION_UNAVAILABLE;
+            case VALIDATION_FAILED, INVALID_RESPONSE, REFUSAL, INCOMPLETE -> ErrorCode.MEALPLAN_GENERATION_FAILED;
+            default -> ErrorCode.INTERNAL_SERVER_ERROR;
+        };
+        var exception = assertThrows(BusinessException.class, () ->
+                service.regenerate(1L, session, 7L, request));
+        assertThat(exception.getErrorCode()).isEqualTo(expected);
+        assertThat(exception.getDetails()).isNull();
+        verify(storage, never()).saveRegeneration(any(), any(), any(), any(), any());
+        service.regenerate(1L, session, 7L, request);
+        verify(storage).saveRegeneration(1L, session, 7L, previous, generated);
+    }
+
+    // 생성 중 도착한 다시 제안도 같은 사용자 진행 관리로 차단
+    @Test
+    @DisplayName("최초 생성 중 다시 제안의 중복 실행 차단")
+    void 최초_생성_중_다시_제안의_중복_실행_차단() {
+        when(storage.prepare(1L, session, request)).thenReturn(snapshot);
+        when(generation.generate(input)).thenAnswer(invocation -> {
+            var exception = assertThrows(BusinessException.class, () ->
+                    service.regenerate(1L, session, 7L, request));
+            assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.MEALPLAN_GENERATION_IN_PROGRESS);
+            return generated;
+        });
+        service.create(1L, session, request);
+        verify(storage, never()).prepareRegeneration(any(), any(), any(), any());
+    }
+
+    // 다시 제안 중 최초 생성과 추가 다시 제안이 같은 진행 정보를 사용하는지 확인
+    @Test
+    @DisplayName("다시 제안 중 최초 생성과 추가 다시 제안의 차단")
+    void 다시_제안_중_최초_생성과_추가_다시_제안의_차단() {
+        var previous = new MealPlanStorageService.RegenerationSnapshot(input, 3, generated, Set.of(1L));
+        when(storage.prepareRegeneration(1L, session, 7L, request)).thenReturn(previous);
+        when(generation.regenerate(input, generated)).thenAnswer(invocation -> {
+            assertThat(assertThrows(BusinessException.class, () ->
+                    service.create(1L, session, request)).getErrorCode())
+                    .isEqualTo(ErrorCode.MEALPLAN_GENERATION_IN_PROGRESS);
+            assertThat(assertThrows(BusinessException.class, () ->
+                    service.regenerate(1L, session, 7L, request)).getErrorCode())
+                    .isEqualTo(ErrorCode.MEALPLAN_GENERATION_IN_PROGRESS);
+            return generated;
+        });
+        service.regenerate(1L, session, 7L, request);
+        verify(storage, never()).prepare(any(), any(), any());
+    }
+
     // 흐름 연결 테스트에서 사용할 저장 응답
     private CurrentMealPlanResponse response() {
         return new CurrentMealPlanResponse(
@@ -141,6 +218,7 @@ class MealPlanServiceTest {
                 input.weekStartDate(),
                 null,
                 14,
+                2,
                 Instant.parse("2026-11-16T15:00:00Z")
         );
     }

@@ -75,16 +75,22 @@ public enum ErrorCode {
     IDEMPOTENCY_KEY_CONFLICT(HttpStatus.CONFLICT, "같은 요청 키로 다른 내용을 처리할 수 없습니다. 새 요청 키를 사용해 주세요."),
 
     // 한국 날짜 기준 하루 전체 제안 이용 횟수 소진
-    MEALPLAN_DAILY_LIMIT_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS, "오늘의 총 제안 횟수를 모두 사용했어요. 내일 다시 이용해 주세요."),
+    MEALPLAN_DAILY_LIMIT_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS, "오늘의 총 제안 횟수를 모두 사용했습니다. 내일 다시 이용해 주세요."),
 
-    // 주간 전체 또는 해당 요일의 다시 제안 이용 횟수 소진
-    MEALPLAN_RESUGGESTION_LIMIT_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS, "오늘은 주간 계획을 더 바꿀 수 없어요. 내일 다시 이용해 주세요."),
+    // 주간 계획 또는 해당 요일 계획의 다시 제안 횟수 소진
+    MEALPLAN_RESUGGESTION_LIMIT_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS, "오늘은 주간 계획을 더 바꿀 수 없습니다. 내일 다시 이용해 주세요."),
 
     // 소유한 계획 식별자의 조회 결과 부재
     MEALPLAN_NOT_FOUND(HttpStatus.NOT_FOUND, "주간 계획을 찾을 수 없습니다."),
 
     // 대상 주의 계획이 이미 저장된 상태
     MEALPLAN_ALREADY_EXISTS(HttpStatus.CONFLICT, "이미 생성된 주간 계획이 있습니다. 계획을 다시 조회해 주세요."),
+
+    // 확정된 계획의 다시 제안 요청 거부
+    MEALPLAN_ALREADY_CONFIRMED(HttpStatus.CONFLICT, "확정한 주간 계획은 변경할 수 없습니다."),
+
+    // AI 처리 중 다른 요청이 먼저 계획을 변경한 경우
+    MEALPLAN_CONCURRENTLY_MODIFIED(HttpStatus.CONFLICT, "주간 계획이 변경됐습니다. 계획을 다시 조회해 주세요."),
 
     // 동일 사용자의 진행 중 생성 요청
     MEALPLAN_GENERATION_IN_PROGRESS(HttpStatus.CONFLICT, "주간 계획을 생성하고 있습니다. 잠시 기다려 주세요."),

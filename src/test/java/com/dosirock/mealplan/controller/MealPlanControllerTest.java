@@ -89,9 +89,13 @@ class MealPlanControllerTest {
         when(clock.instant()).thenReturn(NOW);
         user = 사용자();
         authorization = 토큰(user);
-        var salt = ingredientRepository.findAll().stream().filter(item -> item.getName().equals("소금")).findFirst().orElseThrow();
+        var salt = ingredientRepository.findAll().stream()
+                .filter(item -> item.getName().equals("소금")).findFirst().orElseThrow();
         inventoryRepository.saveAndFlush(new InventoryItem(user, salt));
-        when(generation.generate(any())).thenAnswer(invocation -> MealPlanTestData.result(invocation.getArgument(0)));
+        when(generation.generate(any())).thenAnswer(
+                invocation -> MealPlanTestData.result(invocation.getArgument(0)));
+        when(generation.regenerate(any(), any())).thenAnswer(
+                invocation -> MealPlanTestData.regenerated(invocation.getArgument(0)));
     }
 
     // 이 클래스에서 생성한 사용자와 연결된 계획 및 이용 이력만 정리
@@ -120,6 +124,8 @@ class MealPlanControllerTest {
                 .andExpect(jsonPath("$.data.plan.days[0].soup.menuId").isNumber())
                 .andExpect(jsonPath("$.data.plan.days[0].readySides.length()").value(1))
                 .andExpect(jsonPath("$.data.remainingDailyCount").value(14))
+                .andExpect(jsonPath("$.data.remainingWeeklyResuggestionCount").value(2))
+                .andExpect(jsonPath("$.data.plan.days[0].remainingResuggestionCount").value(2))
                 .andReturn().getResponse().getContentAsString();
         JsonNode created = mapper.readTree(body).path("data");
         long id = created.path("plan")
@@ -227,7 +233,7 @@ class MealPlanControllerTest {
                         .contentType(MediaType.APPLICATION_JSON).content(REQUEST))
                 .andExpect(status().isTooManyRequests())
                 .andExpect(jsonPath("$.error.code").value("MEALPLAN_DAILY_LIMIT_EXCEEDED"))
-                .andExpect(jsonPath("$.error.message").value("오늘의 총 제안 횟수를 모두 사용했어요. 내일 다시 이용해 주세요."))
+                .andExpect(jsonPath("$.error.message").value("오늘의 총 제안 횟수를 모두 사용했습니다. 내일 다시 이용해 주세요."))
                 .andExpect(jsonPath("$.error.details.resetsAt").value("2026-11-20T15:00:00Z"));
         verifyNoInteractions(generation);
     }
@@ -237,7 +243,8 @@ class MealPlanControllerTest {
     @DisplayName("조회와 생성 및 확정의 미인증 요청 거부")
     void 조회와_생성_및_확정의_미인증_요청_거부() throws Exception {
         mvc.perform(get("/api/meal-plans/current")).andExpect(status().isUnauthorized());
-        mvc.perform(post("/api/meal-plans").contentType(MediaType.APPLICATION_JSON).content(REQUEST)).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/meal-plans").contentType(MediaType.APPLICATION_JSON).content(REQUEST))
+                .andExpect(status().isUnauthorized());
         mvc.perform(post("/api/meal-plans/1/confirm")).andExpect(status().isUnauthorized());
     }
 
@@ -245,7 +252,8 @@ class MealPlanControllerTest {
     @Test
     @DisplayName("주간 계획 Swagger의 성공과 오류 및 응답 스키마")
     void 주간_계획_Swagger의_성공과_오류_및_응답_스키마() throws Exception {
-        String body = mvc.perform(get("/v3/api-docs")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String body = mvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         JsonNode docs = mapper.readTree(body);
         JsonNode create = docs.path("paths")
                 .path("/api/meal-plans")
@@ -255,8 +263,94 @@ class MealPlanControllerTest {
             assertThat(create.path("responses").has(code)).isTrue();
         }
         assertThat(docs.path("paths").has("/api/meal-plans/{mealPlanId}/confirm")).isTrue();
+        JsonNode regenerate = docs.path("paths")
+                .path("/api/meal-plans/{mealPlanId}/regenerate")
+                .path("post");
+        assertThat(regenerate.path("security").isEmpty()).isFalse();
+        for (String code : List.of("200", "400", "401", "404", "409", "429", "500", "502", "503", "504")) {
+            assertThat(regenerate.path("responses").has(code)).isTrue();
+        }
+        assertThat(body).contains("remainingWeeklyResuggestionCount", "remainingResuggestionCount",
+                "MEALPLAN_CONCURRENTLY_MODIFIED", "MEALPLAN_ALREADY_CONFIRMED", "MEALPLAN_RESUGGESTION_LIMIT_EXCEEDED");
         assertThat(body).doesNotContain("\"GENERATING\"", "\"READY\"", "\"shortages\"", "\"steps\"");
         assertThat(body).contains("remainingDailyCount", "resetsAt", "mealPlanId", "menuId", "readySides");
+    }
+
+    // 로그인 가능한 테스트 사용자 생성과 정리 대상 추적
+    @Test
+    @DisplayName("주간 계획 다시 제안의 성공과 2회 제한 및 다른 사용자 거부")
+    void 주간_계획_다시_제안의_성공과_2회_제한_및_다른_사용자_거부() throws Exception {
+        long id = 계획_생성();
+        mvc.perform(post("/api/meal-plans/{id}/regenerate", id).header("Authorization", 토큰(사용자()))
+                        .contentType(MediaType.APPLICATION_JSON).content(REQUEST))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("MEALPLAN_NOT_FOUND"));
+        for (int index = 0; index < 2; index++) {
+            mvc.perform(post("/api/meal-plans/{id}/regenerate", id).header("Authorization", authorization)
+                            .contentType(MediaType.APPLICATION_JSON).content(REQUEST))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.plan.mealPlanId").value(id))
+                    .andExpect(jsonPath("$.data.remainingDailyCount").value(13 - index))
+                    .andExpect(jsonPath("$.data.remainingWeeklyResuggestionCount").value(1 - index))
+                    .andExpect(jsonPath("$.data.plan.days[0].remainingResuggestionCount").value(2));
+        }
+        mvc.perform(post("/api/meal-plans/{id}/regenerate", id).header("Authorization", authorization)
+                        .contentType(MediaType.APPLICATION_JSON).content(REQUEST))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.error.code").value("MEALPLAN_RESUGGESTION_LIMIT_EXCEEDED"))
+                .andExpect(jsonPath("$.error.message").value("오늘은 주간 계획을 더 바꿀 수 없습니다. 내일 다시 이용해 주세요."))
+                .andExpect(jsonPath("$.error.details.resetsAt").value("2026-11-20T15:00:00Z"));
+    }
+
+    // AI 실패 응답은 기존 계획과 남은 횟수를 변경하지 않음
+    @ParameterizedTest
+    @CsvSource({"TIMEOUT,504", "SERVER_ERROR,503", "VALIDATION_FAILED,502"})
+    @DisplayName("다시 제안 AI 실패의 HTTP 응답과 원본 유지")
+    void 다시_제안_AI_실패의_HTTP_응답과_원본_유지(Reason reason, int expected) throws Exception {
+        long id = 계획_생성();
+        String before = mvc.perform(get("/api/meal-plans/current").header("Authorization", authorization))
+                .andReturn().getResponse().getContentAsString();
+        doThrow(new AiGenerationException(reason)).when(generation).regenerate(any(), any());
+
+        mvc.perform(post("/api/meal-plans/{id}/regenerate", id).header("Authorization", authorization)
+                        .contentType(MediaType.APPLICATION_JSON).content(REQUEST))
+                .andExpect(status().is(expected));
+
+        String after = mvc.perform(get("/api/meal-plans/current").header("Authorization", authorization))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(mapper.readTree(after)).isEqualTo(mapper.readTree(before));
+    }
+
+    // 잘못된 입력과 인증 부재 및 확정 계획의 변경 거부 확인
+    @Test
+    @DisplayName("다시 제안의 인증과 입력 및 확정 상태 오류 응답")
+    void 다시_제안의_인증과_입력_및_확정_상태_오류_응답() throws Exception {
+        mvc.perform(post("/api/meal-plans/1/regenerate").contentType(MediaType.APPLICATION_JSON).content(REQUEST))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/meal-plans/wrong/regenerate").header("Authorization", authorization)
+                        .contentType(MediaType.APPLICATION_JSON).content(REQUEST))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("REQUEST_INVALID_FORMAT"));
+        long id = 계획_생성();
+        mvc.perform(post("/api/meal-plans/{id}/regenerate", id).header("Authorization", authorization)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"priorityIngredientIds\":null,\"preferredIngredientIds\":[],\"includeSoup\":false}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
+        mvc.perform(post("/api/meal-plans/{id}/confirm", id).header("Authorization", authorization))
+                .andExpect(status().isOk());
+        mvc.perform(post("/api/meal-plans/{id}/regenerate", id).header("Authorization", authorization)
+                        .contentType(MediaType.APPLICATION_JSON).content(REQUEST))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("MEALPLAN_ALREADY_CONFIRMED"));
+    }
+
+    // 실제 HTTP 생성 응답에서 계획 ID 확보
+    private long 계획_생성() throws Exception {
+        String body = mvc.perform(post("/api/meal-plans").header("Authorization", authorization)
+                        .contentType(MediaType.APPLICATION_JSON).content(REQUEST))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        return mapper.readTree(body).path("data").path("plan").path("mealPlanId").asLong();
     }
 
     // 로그인 가능한 테스트 사용자 생성과 정리 대상 추적

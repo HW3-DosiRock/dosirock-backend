@@ -38,7 +38,7 @@ class MealPlanUsageServiceTest {
 
     // 이용 횟수 집계의 기준이 되는 한국 날짜
     private static final LocalDate USAGE_DATE = LocalDate.of(2026, 11, 19);
-    // 하루 전체 한도
+    // 전체 제안의 일일 한도
     private static final int LIMIT = 15;
 
     @Autowired
@@ -77,7 +77,7 @@ class MealPlanUsageServiceTest {
     @Test
     @DisplayName("사용 이력 없는 날짜의 남은 횟수와 기록 미생성")
     void 사용_이력_없는_날짜의_남은_횟수와_기록_미생성() {
-        DailyUsage usage = mealPlanUsageService.findTotalUsage(user.getId(), USAGE_DATE);
+        DailyUsage usage = mealPlanUsageService.findUsages(user.getId(), USAGE_DATE).get(MealPlanUsageScope.TOTAL);
 
         assertThat(usage.remainingCount()).isEqualTo(LIMIT);
         assertThat(usage.resetsAt()).isEqualTo(Instant.parse("2026-11-19T15:00:00Z"));
@@ -91,7 +91,7 @@ class MealPlanUsageServiceTest {
     void 한도_미만_사용의_남은_횟수와_호출_허용(int used, int remaining) {
         사용_횟수_설정(used);
 
-        assertThat(mealPlanUsageService.findTotalUsage(user.getId(), USAGE_DATE).remainingCount())
+        assertThat(mealPlanUsageService.findUsages(user.getId(), USAGE_DATE).get(MealPlanUsageScope.TOTAL).remainingCount())
                 .isEqualTo(remaining);
         mealPlanUsageService.ensureTotalAvailable(user.getId(), USAGE_DATE);
     }
@@ -106,11 +106,11 @@ class MealPlanUsageServiceTest {
                 () -> mealPlanUsageService.ensureTotalAvailable(user.getId(), USAGE_DATE));
 
         assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.MEALPLAN_DAILY_LIMIT_EXCEEDED);
-        assertThat(exception.getMessage()).isEqualTo("오늘의 총 제안 횟수를 모두 사용했어요. 내일 다시 이용해 주세요.");
+        assertThat(exception.getMessage()).isEqualTo("오늘의 총 제안 횟수를 모두 사용했습니다. 내일 다시 이용해 주세요.");
         assertThat(exception.getErrorCode().getStatus().value()).isEqualTo(429);
         assertThat(exception.getDetails())
                 .isEqualTo(Map.of("resetsAt", Instant.parse("2026-11-19T15:00:00Z")));
-        assertThat(mealPlanUsageService.findTotalUsage(user.getId(), USAGE_DATE).remainingCount()).isZero();
+        assertThat(mealPlanUsageService.findUsages(user.getId(), USAGE_DATE).get(MealPlanUsageScope.TOTAL).remainingCount()).isZero();
     }
 
     // 기록이 없는 최초 증가의 1회 저장 확인
@@ -119,7 +119,7 @@ class MealPlanUsageServiceTest {
     void 최초_성공의_기록_생성과_1회_집계() {
         transaction.executeWithoutResult(status -> mealPlanUsageService.increaseTotal(user, USAGE_DATE));
 
-        assertThat(mealPlanUsageService.findTotalUsage(user.getId(), USAGE_DATE).remainingCount())
+        assertThat(mealPlanUsageService.findUsages(user.getId(), USAGE_DATE).get(MealPlanUsageScope.TOTAL).remainingCount())
                 .isEqualTo(LIMIT - 1);
     }
 
@@ -130,7 +130,8 @@ class MealPlanUsageServiceTest {
         사용_횟수_설정(LIMIT - 1);
 
         transaction.executeWithoutResult(status -> mealPlanUsageService.increaseTotal(user, USAGE_DATE));
-        assertThat(mealPlanUsageService.findTotalUsage(user.getId(), USAGE_DATE).remainingCount()).isZero();
+        assertThat(mealPlanUsageService.findUsages(user.getId(), USAGE_DATE)
+                .get(MealPlanUsageScope.TOTAL).remainingCount()).isZero();
 
         assertThrows(BusinessException.class, () -> transaction.executeWithoutResult(
                 status -> mealPlanUsageService.increaseTotal(user, USAGE_DATE)));
@@ -184,13 +185,13 @@ class MealPlanUsageServiceTest {
     void 날짜별_독립_집계와_다음_한국_자정_초기화(LocalDate usageDate, Instant resetsAt) {
         사용_횟수_설정(LIMIT);
 
-        DailyUsage usage = mealPlanUsageService.findTotalUsage(user.getId(), usageDate);
+        DailyUsage usage = mealPlanUsageService.findUsages(user.getId(), usageDate).get(MealPlanUsageScope.TOTAL);
 
         assertThat(usage.resetsAt()).isEqualTo(resetsAt);
         assertThat(usage.remainingCount()).isEqualTo(usageDate.equals(USAGE_DATE) ? 0 : LIMIT);
     }
 
-    // 다른 집계 구분을 합산하지 않고 TOTAL 기록으로 전체 이용 횟수 조회
+    // 다른 집계 구분을 합산하지 않고 TOTAL 기록으로 전체 제안 횟수 조회
     @Test
     @DisplayName("전체 이용 횟수의 TOTAL 기록 기준 조회")
     void 전체_이용_횟수의_TOTAL_기록_기준_조회() {
@@ -199,7 +200,7 @@ class MealPlanUsageServiceTest {
         jdbcTemplate.update("UPDATE meal_plan_usage_counts SET success_count = ? WHERE id = ?",
                 LIMIT, weekly.getId());
 
-        assertThat(mealPlanUsageService.findTotalUsage(user.getId(), USAGE_DATE).remainingCount())
+        assertThat(mealPlanUsageService.findUsages(user.getId(), USAGE_DATE).get(MealPlanUsageScope.TOTAL).remainingCount())
                 .isEqualTo(LIMIT);
         mealPlanUsageService.ensureTotalAvailable(user.getId(), USAGE_DATE);
     }
@@ -218,15 +219,15 @@ class MealPlanUsageServiceTest {
         assertThat(기록_수()).isZero();
     }
 
-    // 주간 전체와 월~금 각각의 0회와 1회 허용 및 2회 소진 오류 검증
+    // 주간 계획과 각 요일 계획의 0회와 1회 허용 및 2회 소진 오류 검증
     @ParameterizedTest
     @CsvSource({
-            "WEEKLY_RESUGGESTION, 오늘은 주간 계획을 더 바꿀 수 없어요. 내일 다시 이용해 주세요.",
-            "DAY_RESUGGESTION_MONDAY, 오늘은 월요일 메뉴를 더 바꿀 수 없어요. 내일 다시 이용해 주세요.",
-            "DAY_RESUGGESTION_TUESDAY, 오늘은 화요일 메뉴를 더 바꿀 수 없어요. 내일 다시 이용해 주세요.",
-            "DAY_RESUGGESTION_WEDNESDAY, 오늘은 수요일 메뉴를 더 바꿀 수 없어요. 내일 다시 이용해 주세요.",
-            "DAY_RESUGGESTION_THURSDAY, 오늘은 목요일 메뉴를 더 바꿀 수 없어요. 내일 다시 이용해 주세요.",
-            "DAY_RESUGGESTION_FRIDAY, 오늘은 금요일 메뉴를 더 바꿀 수 없어요. 내일 다시 이용해 주세요."
+            "WEEKLY_RESUGGESTION, 오늘은 주간 계획을 더 바꿀 수 없습니다. 내일 다시 이용해 주세요.",
+            "DAY_RESUGGESTION_MONDAY, 오늘은 월요일 메뉴를 더 바꿀 수 없습니다. 내일 다시 이용해 주세요.",
+            "DAY_RESUGGESTION_TUESDAY, 오늘은 화요일 메뉴를 더 바꿀 수 없습니다. 내일 다시 이용해 주세요.",
+            "DAY_RESUGGESTION_WEDNESDAY, 오늘은 수요일 메뉴를 더 바꿀 수 없습니다. 내일 다시 이용해 주세요.",
+            "DAY_RESUGGESTION_THURSDAY, 오늘은 목요일 메뉴를 더 바꿀 수 없습니다. 내일 다시 이용해 주세요.",
+            "DAY_RESUGGESTION_FRIDAY, 오늘은 금요일 메뉴를 더 바꿀 수 없습니다. 내일 다시 이용해 주세요."
     })
     @DisplayName("다시 제안 구분별 사용 횟수 경계와 초기화 안내")
     void 다시_제안_구분별_사용_횟수_경계와_초기화_안내(MealPlanUsageScope scope, String message) {
@@ -250,11 +251,11 @@ class MealPlanUsageServiceTest {
             assertThat(mealPlanUsageService.findUsages(user.getId(), USAGE_DATE).get(scope).remainingCount())
                     .isEqualTo(2 - used);
         }
-        assertThat(mealPlanUsageService.findTotalUsage(user.getId(), USAGE_DATE).remainingCount()).isEqualTo(LIMIT);
+        assertThat(mealPlanUsageService.findUsages(user.getId(), USAGE_DATE).get(MealPlanUsageScope.TOTAL).remainingCount()).isEqualTo(LIMIT);
         assertThat(기록_수()).isEqualTo(1);
     }
 
-    // 다시 제안 성공 시 전체와 지정 구분만 증가하고 기능 한도 소진 후 둘 다 유지되는지 검증
+    // 다시 제안 성공 시 전체 제안과 지정 구분만 증가하고 기능 한도 소진 후 둘 다 유지되는지 검증
     @ParameterizedTest
     @EnumSource(value = MealPlanUsageScope.class, names = "TOTAL", mode = EnumSource.Mode.EXCLUDE)
     @DisplayName("다시 제안 성공의 두 구분 집계와 소진 후 증가 거부")
@@ -303,7 +304,7 @@ class MealPlanUsageServiceTest {
                     status -> mealPlanUsageService.increaseResuggestion(user, USAGE_DATE, scope)));
             assertThat(before.getErrorCode()).isEqualTo(ErrorCode.MEALPLAN_DAILY_LIMIT_EXCEEDED);
             assertThat(saving.getErrorCode()).isEqualTo(ErrorCode.MEALPLAN_DAILY_LIMIT_EXCEEDED);
-            assertThat(saving.getMessage()).isEqualTo("오늘의 총 제안 횟수를 모두 사용했어요. 내일 다시 이용해 주세요.");
+            assertThat(saving.getMessage()).isEqualTo("오늘의 총 제안 횟수를 모두 사용했습니다. 내일 다시 이용해 주세요.");
             assertThat(saving.getDetails())
                     .isEqualTo(Map.of("resetsAt", Instant.parse("2026-11-19T15:00:00Z")));
         }
@@ -313,7 +314,7 @@ class MealPlanUsageServiceTest {
         assertThat(usages.get(scope).remainingCount()).isEqualTo(2 - weeklyUsed - (totalUsed < LIMIT ? 1 : 0));
     }
 
-    // 주간 전체와 요일별 기록을 각각 유지하고 최초 생성은 전체 횟수만 증가하는지 검증
+    // 주간 계획과 요일별 계획 기록을 각각 유지하고 최초 생성은 전체 제안 횟수만 증가하는지 검증
     @Test
     @DisplayName("기능별 독립 집계와 최초 생성의 전체 횟수 증가 유지")
     void 기능별_독립_집계와_최초_생성의_전체_횟수_증가_유지() {
@@ -411,7 +412,7 @@ class MealPlanUsageServiceTest {
         assertThat(기록_수()).isZero();
     }
 
-    // 전날의 전체와 기능 한도 소진이 다음 집계 날짜에 영향을 주지 않는지 검증
+    // 전날의 전체 제안과 기능별 한도 소진이 다음 집계 날짜에 영향을 주지 않는지 검증
     @Test
     @DisplayName("다음 날짜의 다시 제안 한도와 초기화 시각")
     void 다음_날짜의_다시_제안_한도와_초기화_시각() {

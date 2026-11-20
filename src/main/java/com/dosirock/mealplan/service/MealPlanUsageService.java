@@ -22,21 +22,15 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class MealPlanUsageService {
 
-    // 제안과 다시 제안을 합친 하루 전체 한도
+    // 전체 제안의 일일 한도, 최초 생성과 모든 다시 제안 합산
     private static final int TOTAL_DAILY_LIMIT = 15;
-    // 주간 전체와 각 요일의 다시 제안 한도
+    // 주간 계획과 요일별 계획의 다시 제안 한도
     private static final int RESUGGESTION_DAILY_LIMIT = 2;
     // 초기화 시각 계산의 기준 시간대
     private static final ZoneId KOREA = ZoneId.of("Asia/Seoul");
 
     // 사용자와 날짜 및 집계 구분별 이용 횟수 조회와 저장
     private final MealPlanUsageCountRepository mealPlanUsageCountRepository;
-
-    // 남은 전체 이용 횟수와 다음 초기화 시각 조회, 조회만으로 기록을 만들지 않음
-    @Transactional(readOnly = true)
-    public DailyUsage findTotalUsage(Long userId, LocalDate usageDate) {
-        return new DailyUsage(TOTAL_DAILY_LIMIT - findTotalCount(userId, usageDate), resetsAt(usageDate));
-    }
 
     // 모든 집계 구분의 남은 횟수 조회, 기록이 없는 구분은 한도 전체 반환
     @Transactional(readOnly = true)
@@ -53,7 +47,7 @@ public class MealPlanUsageService {
         return Map.copyOf(usages);
     }
 
-    // 다시 제안 전 전체 한도와 해당 주간 또는 요일 한도의 동시 확인
+    // 다시 제안 전 전체 제안 한도와 해당 주간 또는 요일 한도의 동시 확인
     @Transactional(readOnly = true)
     public void ensureResuggestionAvailable(
             Long userId,
@@ -64,7 +58,7 @@ public class MealPlanUsageService {
         ensureAvailable(findCounts(userId, usageDate), usageDate, scope);
     }
 
-    // 다시 제안 성공의 전체와 해당 구분 횟수 증가, 계획 교체와 같은 트랜잭션에서만 사용
+    // 다시 제안 성공 시 전체 제안과 해당 구분의 횟수 증가, 계획 교체와 같은 트랜잭션에서만 사용
     // 사용 전에 계획 저장 Service에서 사용자 행 락 획득 필수
     @Transactional(propagation = Propagation.MANDATORY)
     public void increaseResuggestion(
@@ -86,7 +80,7 @@ public class MealPlanUsageService {
         increaseUsage(user, usageDate, scope, counts);
     }
 
-    // 외부 호출 전 전체 한도 확인, 초과하면 초기화 시각과 함께 거부
+    // 외부 호출 전 전체 제안 한도 확인, 초과하면 초기화 시각과 함께 거부
     @Transactional(readOnly = true)
     public void ensureTotalAvailable(Long userId, LocalDate usageDate) {
         if (findTotalCount(userId, usageDate) >= TOTAL_DAILY_LIMIT) {
@@ -94,7 +88,7 @@ public class MealPlanUsageService {
         }
     }
 
-    // 최종 성공한 요청의 전체 횟수 1회 증가, 계획 저장과 같은 트랜잭션에서만 호출
+    // 최종 성공한 요청의 전체 제안 횟수 1회 증가, 계획 저장과 같은 트랜잭션에서만 호출
     // 호출한 Service가 사용자 행 락을 획득한 트랜잭션에서 사용
     @Transactional(propagation = Propagation.MANDATORY)
     public void increaseTotal(User user, LocalDate usageDate) {
@@ -135,11 +129,11 @@ public class MealPlanUsageService {
     // 다시 제안 경로에 전체 구분이나 구분 누락을 전달하는 잘못된 사용 거부
     private void ensureResuggestionScope(MealPlanUsageScope scope) {
         if (scope == null || scope == MealPlanUsageScope.TOTAL) {
-            throw new IllegalArgumentException("주간 전체 또는 요일별 다시 제안 구분이 필요합니다.");
+            throw new IllegalArgumentException("주간 계획 또는 요일별 계획의 다시 제안 구분이 필요합니다.");
         }
     }
 
-    // 전체 한도를 우선 확인한 뒤 해당 다시 제안 한도 확인
+    // 전체 제안 한도를 우선 확인한 뒤 해당 다시 제안 한도 확인
     private void ensureAvailable(
             Map<MealPlanUsageScope, MealPlanUsageCount> counts,
             LocalDate usageDate,
@@ -182,7 +176,7 @@ public class MealPlanUsageService {
         );
     }
 
-    // 주간 전체 또는 요청한 요일에 맞춘 변경 제한 안내와 초기화 시각 구성
+    // 주간 계획 또는 요청한 요일 계획의 변경 제한 안내와 초기화 시각 구성
     private BusinessException resuggestionLimitExceeded(MealPlanUsageScope scope, LocalDate usageDate) {
         String target = switch (scope) {
             case WEEKLY_RESUGGESTION -> "주간 계획을";
@@ -195,7 +189,7 @@ public class MealPlanUsageService {
         };
         return new BusinessException(
                 ErrorCode.MEALPLAN_RESUGGESTION_LIMIT_EXCEEDED,
-                "오늘은 " + target + " 더 바꿀 수 없어요. 내일 다시 이용해 주세요.",
+                "오늘은 " + target + " 더 바꿀 수 없습니다. 내일 다시 이용해 주세요.",
                 Map.of("resetsAt", resetsAt(usageDate))
         );
     }

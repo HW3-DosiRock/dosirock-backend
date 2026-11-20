@@ -10,6 +10,7 @@ import com.dosirock.inventory.domain.InventoryItem;
 import com.dosirock.inventory.repository.InventoryItemRepository;
 import com.dosirock.mealplan.MealPlanTestData;
 import com.dosirock.mealplan.domain.MealPlanStatus;
+import com.dosirock.mealplan.domain.MealPlanUsageScope;
 import com.dosirock.mealplan.dto.CreateMealPlanRequest;
 import com.dosirock.mealplan.repository.MealPlanMenuRepository;
 import com.dosirock.mealplan.repository.MealPlanRepository;
@@ -52,6 +53,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mockingDetails;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -114,6 +117,10 @@ class MealPlanStorageServiceTest {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
             return MealPlanTestData.result(invocation.getArgument(0));
         }).when(generation).generate(any());
+        doAnswer(invocation -> {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+            return MealPlanTestData.regenerated(invocation.getArgument(0));
+        }).when(generation).regenerate(any(), any());
     }
 
     // 생성한 계정만 삭제하고 연결된 계획과 이용 기록 정리
@@ -166,7 +173,9 @@ class MealPlanStorageServiceTest {
         assertThat(monday.readySides()).hasSize(1);
         assertThat(created.plan().days().get(1).totalCookMinutes()).isEqualTo(7);
         assertThat(userRepository.findById(user.getId()).orElseThrow().getInventoryVersion()).isZero();
-        assertThat(inventoryRepository.findAllByUserIdOrderByIngredientCategoryAscIngredientDisplayOrderAsc(user.getId())).hasSize(1);
+        assertThat(inventoryRepository
+                .findAllByUserIdOrderByIngredientCategoryAscIngredientDisplayOrderAsc(user.getId())
+        ).hasSize(1);
     }
 
     // 대상 주 전환의 새 계획 미생성과 기존 계획 보관 및 사용자별 조회 검증
@@ -196,7 +205,10 @@ class MealPlanStorageServiceTest {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
             new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
                 var locked = userRepository.findByIdForUpdate(user.getId()).orElseThrow();
-                inventoryRepository.deleteAll(inventoryRepository.findAllByUserIdOrderByIngredientCategoryAscIngredientDisplayOrderAsc(user.getId()));
+                inventoryRepository.deleteAll(
+                        inventoryRepository
+                                .findAllByUserIdOrderByIngredientCategoryAscIngredientDisplayOrderAsc(user.getId())
+                );
                 locked.increaseInventoryVersion();
             });
             return MealPlanTestData.result(invocation.getArgument(0));
@@ -208,7 +220,8 @@ class MealPlanStorageServiceTest {
         assertThat(result.plan()).isNotNull();
         assertThat(service.getCurrent(user.getId()).plan()).isEqualTo(result.plan());
         assertThat(userRepository.findById(user.getId()).orElseThrow().getInventoryVersion()).isEqualTo(1);
-        assertThat(planRepository.findByUserIdAndWeekStartDate(user.getId(), WEEK).orElseThrow().getInventoryVersion()).isZero();
+        assertThat(planRepository.findByUserIdAndWeekStartDate(user.getId(), WEEK)
+                .orElseThrow().getInventoryVersion()).isZero();
     }
 
     // AI 호출이 끝나기 전에 종료된 세션 또는 변경된 대상 주의 저장 차단
@@ -229,11 +242,17 @@ class MealPlanStorageServiceTest {
             return MealPlanTestData.result(invocation.getArgument(0));
         }).when(generation).generate(any());
 
-        BusinessException exception = assertThrows(BusinessException.class, () -> service.create(user.getId(), session, 요청()));
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> service.create(user.getId(), session, 요청()));
 
-        assertThat(exception.getErrorCode()).isEqualTo(change.equals("week") ? ErrorCode.MEALPLAN_WEEK_CHANGED : ErrorCode.AUTH_ACCESS_TOKEN_INVALID);
+        assertThat(exception.getErrorCode()).isEqualTo(change.equals("week")
+                ? ErrorCode.MEALPLAN_WEEK_CHANGED
+                : ErrorCode.AUTH_ACCESS_TOKEN_INVALID);
         assertThat(planRepository.findByUserIdAndWeekStartDate(user.getId(), WEEK)).isEmpty();
-        assertThat(usage.findTotalUsage(user.getId(), LocalDate.of(2026, 11, 20)).remainingCount()).isEqualTo(15);
+        assertThat(usage.findUsages(
+                user.getId(),
+                LocalDate.of(2026, 11, 20)
+        ).get(MealPlanUsageScope.TOTAL).remainingCount()).isEqualTo(15);
     }
 
     // 생성 요청 시작 날짜보다 저장 성공 날짜를 기준으로 집계하고 대상 주는 동일하게 유지
@@ -249,8 +268,14 @@ class MealPlanStorageServiceTest {
         var result = service.create(user.getId(), session, 요청());
 
         assertThat(result.defaultSelectedDate()).isEqualTo(LocalDate.of(2026, 11, 19));
-        assertThat(usage.findTotalUsage(user.getId(), LocalDate.of(2026, 11, 18)).remainingCount()).isEqualTo(15);
-        assertThat(usage.findTotalUsage(user.getId(), LocalDate.of(2026, 11, 19)).remainingCount()).isEqualTo(14);
+        assertThat(usage.findUsages(
+                user.getId(),
+                LocalDate.of(2026, 11, 18)
+        ).get(MealPlanUsageScope.TOTAL).remainingCount()).isEqualTo(15);
+        assertThat(usage.findUsages(
+                user.getId(),
+                LocalDate.of(2026, 11, 19)
+        ).get(MealPlanUsageScope.TOTAL).remainingCount()).isEqualTo(14);
     }
 
     // 생성 중 다른 성공 요청이 한도를 채우면 저장 직전 다시 거부
@@ -262,11 +287,15 @@ class MealPlanStorageServiceTest {
             return MealPlanTestData.result(invocation.getArgument(0));
         }).when(generation).generate(any());
 
-        BusinessException exception = assertThrows(BusinessException.class, () -> service.create(user.getId(), session, 요청()));
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> service.create(user.getId(), session, 요청()));
 
         assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.MEALPLAN_DAILY_LIMIT_EXCEEDED);
         assertThat(planRepository.findByUserIdAndWeekStartDate(user.getId(), WEEK)).isEmpty();
-        assertThat(usage.findTotalUsage(user.getId(), LocalDate.of(2026, 11, 20)).remainingCount()).isZero();
+        assertThat(usage.findUsages(
+                user.getId(),
+                LocalDate.of(2026, 11, 20)
+        ).get(MealPlanUsageScope.TOTAL).remainingCount()).isZero();
     }
 
     // 저장과 횟수 증가를 DB에 반영한 뒤 예외를 발생시켜 같은 트랜잭션의 전체 롤백 검증
@@ -279,15 +308,26 @@ class MealPlanStorageServiceTest {
         }
         doAnswer(invocation -> {
             entityManager.flush();
-            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM meal_plans WHERE user_id = ?", Integer.class, user.getId())).isEqualTo(1);
-            assertThat(jdbc.queryForObject("SELECT success_count FROM meal_plan_usage_counts WHERE user_id = ?", Integer.class, user.getId())).isEqualTo(used + 1);
+            assertThat(jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM meal_plans WHERE user_id = ?",
+                    Integer.class,
+                    user.getId())
+            ).isEqualTo(1);
+            assertThat(jdbc.queryForObject(
+                    "SELECT success_count FROM meal_plan_usage_counts WHERE user_id = ?",
+                    Integer.class,
+                    user.getId())
+            ).isEqualTo(used + 1);
             throw new IllegalStateException("저장 후 실패");
         }).when(menuRepository).findAllWithIngredientsByMealPlanId(any());
 
         assertThrows(IllegalStateException.class, () -> service.create(user.getId(), session, 요청()));
 
         assertThat(planRepository.findByUserIdAndWeekStartDate(user.getId(), WEEK)).isEmpty();
-        assertThat(usage.findTotalUsage(user.getId(), LocalDate.of(2026, 11, 20)).remainingCount()).isEqualTo(15 - used);
+        assertThat(usage.findUsages(
+                user.getId(),
+                LocalDate.of(2026, 11, 20)
+        ).get(MealPlanUsageScope.TOTAL).remainingCount()).isEqualTo(15 - used);
         assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM meal_plan_days d
                 JOIN meal_plans p ON p.id = d.meal_plan_id WHERE p.user_id = ?
@@ -322,7 +362,10 @@ class MealPlanStorageServiceTest {
         } finally {
             executor.shutdownNow();
         }
-        assertThat(usage.findTotalUsage(user.getId(), LocalDate.of(2026, 11, 20)).remainingCount()).isEqualTo(14);
+        assertThat(usage.findUsages(
+                user.getId(),
+                LocalDate.of(2026, 11, 20)
+        ).get(MealPlanUsageScope.TOTAL).remainingCount()).isEqualTo(14);
     }
 
     // 소유 계획만 확정하고 반복 요청에서 상태와 시간 및 재고와 횟수 유지
@@ -351,7 +394,8 @@ class MealPlanStorageServiceTest {
     @DisplayName("열린 트랜잭션에서 생성 흐름 호출 거부")
     void 열린_트랜잭션에서_생성_흐름_호출_거부() {
         assertThrows(IllegalTransactionStateException.class,
-                () -> new TransactionTemplate(transactionManager).execute(status -> service.create(user.getId(), session, 요청())));
+                () -> new TransactionTemplate(transactionManager).execute(status ->
+                        service.create(user.getId(), session, 요청())));
         verifyNoInteractions(generation);
     }
 
@@ -362,7 +406,10 @@ class MealPlanStorageServiceTest {
     void 생성_사전_조건_오류의_AI_호출_방지(String fault) {
         CreateMealPlanRequest request = 요청();
         if (fault.equals("empty")) {
-            inventoryRepository.deleteAll(inventoryRepository.findAllByUserIdOrderByIngredientCategoryAscIngredientDisplayOrderAsc(user.getId()));
+            inventoryRepository.deleteAll(
+                    inventoryRepository
+                            .findAllByUserIdOrderByIngredientCategoryAscIngredientDisplayOrderAsc(user.getId())
+            );
         } else if (fault.equals("limit")) {
             한도_사용(15);
         } else if (fault.equals("duplicate")) {
@@ -374,6 +421,293 @@ class MealPlanStorageServiceTest {
 
         assertThrows(BusinessException.class, () -> service.create(user.getId(), session, invalid));
         verifyNoInteractions(generation);
+    }
+
+    // 계획과 요일을 유지하면서 조건과 메뉴 및 기능별 횟수만 교체하는지 확인
+    @Test
+    @DisplayName("주간 계획 교체의 조건과 식별자 및 횟수 반영")
+    void 주간_계획_교체의_조건과_식별자_및_횟수_반영() {
+        var before = service.create(user.getId(), session, 요청());
+        Long planId = before.plan().mealPlanId();
+        List<Long> dayIds = jdbc.queryForList(
+                "SELECT id FROM meal_plan_days WHERE meal_plan_id = ? ORDER BY id",
+                Long.class,
+                planId
+        );
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            var locked = userRepository.findByIdForUpdate(user.getId()).orElseThrow();
+            usage.increaseResuggestion(
+                    locked,
+                    LocalDate.of(2026, 11, 20),
+                    MealPlanUsageScope.DAY_RESUGGESTION_MONDAY
+            );
+        });
+        jdbc.update("UPDATE users SET inventory_version = 3 WHERE id = ?", user.getId());
+        var request = new CreateMealPlanRequest(
+                List.of(재료("양파").getId()),
+                List.of(재료("김치").getId()),
+                true
+        );
+
+        var changed = service.regenerate(user.getId(), session, planId, request);
+
+        assertThat(changed.plan().mealPlanId()).isEqualTo(planId);
+        assertThat(changed.plan().priorityIngredientIds()).isEqualTo(request.priorityIngredientIds());
+        assertThat(changed.plan().preferredIngredientIds()).isEqualTo(request.preferredIngredientIds());
+        assertThat(changed.plan().includeSoup()).isTrue();
+        assertThat(changed.plan().days().get(0).totalCookMinutes()).isEqualTo(17);
+        assertThat(changed.plan().days().get(0).remainingResuggestionCount()).isEqualTo(1);
+        assertThat(changed.plan().days().get(1).remainingResuggestionCount()).isEqualTo(2);
+        assertThat(changed.remainingDailyCount()).isEqualTo(12);
+        assertThat(changed.remainingWeeklyResuggestionCount()).isEqualTo(1);
+        assertThat(service.getCurrent(user.getId())).isEqualTo(changed);
+        assertThat(jdbc.queryForList(
+                "SELECT id FROM meal_plan_days WHERE meal_plan_id = ? ORDER BY id",
+                Long.class,
+                planId
+        )).isEqualTo(dayIds);
+        assertThat(menuRepository.findAllById(before.plan().days().stream()
+                .map(day -> day.dishes().get(0).menuId())
+                .toList())).isEmpty();
+        assertThat(planRepository.findById(planId).orElseThrow().getInventoryVersion()).isEqualTo(3);
+        assertThat(userRepository.findById(user.getId()).orElseThrow().getInventoryVersion()).isEqualTo(3);
+        assertThat(inventoryRepository.existsAvailableByUserId(user.getId())).isTrue();
+    }
+
+    // 입력 확보와 저장 사이의 재고 변경을 생성 입력 버전과 구분
+    @Test
+    @DisplayName("다시 제안 입력 재고 버전 유지와 현재 보유 상태 반환")
+    void 다시_제안_입력_재고_버전_유지와_현재_보유_상태_반환() {
+        Long id = service.create(user.getId(), session, 요청()).plan().mealPlanId();
+        var snapshot = storage.prepareRegeneration(user.getId(), session, id, 요청());
+        jdbc.update("UPDATE users SET inventory_version = 7 WHERE id = ?", user.getId());
+        jdbc.update("DELETE FROM inventory_items WHERE user_id = ?", user.getId());
+
+        var changed = storage.saveRegeneration(
+                user.getId(),
+                session,
+                id,
+                snapshot,
+                MealPlanTestData.regenerated(snapshot.input())
+        );
+
+        assertThat(changed.hasInventory()).isFalse();
+        assertThat(changed.plan()).isNotNull();
+        assertThat(planRepository.findById(id)
+                .orElseThrow().getInventoryVersion()).isEqualTo(snapshot.inventoryVersion());
+        assertThat(userRepository.findById(user.getId()).orElseThrow().getInventoryVersion()).isEqualTo(7);
+    }
+
+    // 2회 경계와 전체 제안 한도 및 보유 재료와 상태 오류는 외부 호출 전 거부
+    @ParameterizedTest
+    @ValueSource(strings = {"confirmed", "empty", "weekly", "total", "week", "duplicate", "unknown"})
+    @DisplayName("주간 계획 다시 제안 사전 조건의 거부와 기존 계획 유지")
+    void 주간_계획_다시_제안_사전_조건의_거부와_기존_계획_유지(String fault) {
+        Long id = service.create(user.getId(), session, 요청()).plan().mealPlanId();
+        CreateMealPlanRequest request = 요청();
+        ErrorCode expected;
+        switch (fault) {
+            case "confirmed" -> {
+                service.confirm(user.getId(), session, id);
+                expected = ErrorCode.MEALPLAN_ALREADY_CONFIRMED;
+            }
+            case "empty" -> {
+                jdbc.update("DELETE FROM inventory_items WHERE user_id = ?", user.getId());
+                expected = ErrorCode.MEALPLAN_INVENTORY_EMPTY;
+            }
+            case "weekly" -> {
+                new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+                    var locked = userRepository.findByIdForUpdate(user.getId()).orElseThrow();
+                    usage.increaseResuggestion(
+                            locked,
+                            LocalDate.of(2026, 11, 20),
+                            MealPlanUsageScope.WEEKLY_RESUGGESTION
+                    );
+                    usage.increaseResuggestion(
+                            locked,
+                            LocalDate.of(2026, 11, 20),
+                            MealPlanUsageScope.WEEKLY_RESUGGESTION
+                    );
+                });
+                expected = ErrorCode.MEALPLAN_RESUGGESTION_LIMIT_EXCEEDED;
+            }
+            case "total" -> {
+                한도_사용(14);
+                expected = ErrorCode.MEALPLAN_DAILY_LIMIT_EXCEEDED;
+            }
+            case "week" -> {
+                now.set(Instant.parse("2026-11-20T15:00:00Z"));
+                expected = ErrorCode.MEALPLAN_WEEK_CHANGED;
+            }
+            case "duplicate" -> {
+                request = new CreateMealPlanRequest(List.of(1L, 1L), List.of(), false);
+                expected = ErrorCode.VALIDATION_ERROR;
+            }
+            default -> {
+                request = new CreateMealPlanRequest(List.of(-1L), List.of(), false);
+                expected = ErrorCode.INGREDIENT_NOT_FOUND;
+            }
+        }
+        var invalid = request;
+        var before = service.getCurrent(user.getId());
+        var exception = assertThrows(BusinessException.class,
+                () -> service.regenerate(user.getId(), session, id, invalid));
+        assertThat(exception.getErrorCode()).isEqualTo(expected);
+        assertThat(service.getCurrent(user.getId())).isEqualTo(before);
+        verify(generation, never()).regenerate(any(), any());
+    }
+
+    // AI 호출 후 사용자 상태와 이용 한도를 저장 직전에 다시 확인
+    @ParameterizedTest
+    @ValueSource(strings = {"session", "expired", "confirmed", "week", "weekly", "total"})
+    @DisplayName("AI 처리 중 상태 변경의 다시 제안 저장 거부")
+    void AI_처리_중_상태_변경의_다시_제안_저장_거부(String fault) {
+        Long id = service.create(user.getId(), session, 요청()).plan().mealPlanId();
+        var snapshot = storage.prepareRegeneration(user.getId(), session, id, 요청());
+        ErrorCode expected;
+        switch (fault) {
+            case "session" -> {
+                jdbc.update("DELETE FROM refresh_tokens WHERE user_id = ?", user.getId());
+                expected = ErrorCode.AUTH_ACCESS_TOKEN_INVALID;
+            }
+            case "expired" -> {
+                jdbc.update(
+                        "UPDATE refresh_tokens SET expires_at = ? WHERE user_id = ?",
+                        java.sql.Timestamp.from(NOW),
+                        user.getId()
+                );
+                expected = ErrorCode.AUTH_ACCESS_TOKEN_INVALID;
+            }
+            case "confirmed" -> {
+                service.confirm(user.getId(), session, id);
+                expected = ErrorCode.MEALPLAN_ALREADY_CONFIRMED;
+            }
+            case "week" -> {
+                now.set(Instant.parse("2026-11-20T15:00:00Z"));
+                expected = ErrorCode.MEALPLAN_WEEK_CHANGED;
+            }
+            case "weekly" -> {
+                new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+                    var locked = userRepository.findByIdForUpdate(user.getId()).orElseThrow();
+                    usage.increaseResuggestion(
+                            locked,
+                            LocalDate.of(2026, 11, 20),
+                            MealPlanUsageScope.WEEKLY_RESUGGESTION
+                    );
+                    usage.increaseResuggestion(
+                            locked,
+                            LocalDate.of(2026, 11, 20),
+                            MealPlanUsageScope.WEEKLY_RESUGGESTION
+                    );
+                });
+                expected = ErrorCode.MEALPLAN_RESUGGESTION_LIMIT_EXCEEDED;
+            }
+            default -> {
+                한도_사용(14);
+                expected = ErrorCode.MEALPLAN_DAILY_LIMIT_EXCEEDED;
+            }
+        }
+        var before = service.getCurrent(user.getId());
+        var exception = assertThrows(BusinessException.class,
+                () -> storage.saveRegeneration(
+                        user.getId(),
+                        session,
+                        id,
+                        snapshot,
+                        MealPlanTestData.regenerated(snapshot.input())
+                ));
+        assertThat(exception.getErrorCode()).isEqualTo(expected);
+        assertThat(service.getCurrent(user.getId())).isEqualTo(before);
+    }
+
+    // 같은 입력을 확보한 두 요청은 사용자 락과 메뉴 ID 대조로 하나만 반영
+    @Test
+    @DisplayName("동시 다시 제안의 한 건 교체와 한 번 집계")
+    void 동시_다시_제안의_한_건_교체와_한_번_집계() throws Exception {
+        Long id = service.create(user.getId(), session, 요청()).plan().mealPlanId();
+        var snapshot = storage.prepareRegeneration(user.getId(), session, id, 요청());
+        var result = MealPlanTestData.regenerated(snapshot.input());
+        CyclicBarrier barrier = new CyclicBarrier(2);
+        doAnswer(invocation -> {
+            barrier.await(5, TimeUnit.SECONDS);
+            return 사용자_행_락_원본_조회(invocation);
+        }).when(userRepository).findByIdForUpdate(user.getId());
+        var executor = Executors.newFixedThreadPool(2);
+        try {
+            Callable<ErrorCode> save = () -> {
+                try {
+                    storage.saveRegeneration(user.getId(), session, id, snapshot, result);
+                    return null;
+                } catch (BusinessException exception) {
+                    return exception.getErrorCode();
+                }
+            };
+            var first = executor.submit(save);
+            var second = executor.submit(save);
+            assertThat(Arrays.asList(first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(null, ErrorCode.MEALPLAN_CONCURRENTLY_MODIFIED);
+        } finally {
+            executor.shutdownNow();
+        }
+        assertThat(service.getCurrent(user.getId()).remainingWeeklyResuggestionCount()).isEqualTo(1);
+        assertThat(service.getCurrent(user.getId()).remainingDailyCount()).isEqualTo(13);
+    }
+
+    // 기존 메뉴 삭제와 새 구성 및 횟수의 DB 반영 후 실패 시 전체 복구 확인
+    @Test
+    @DisplayName("다시 제안 저장 실패의 구성과 조건 및 횟수 전체 복구")
+    void 다시_제안_저장_실패의_구성과_조건_및_횟수_전체_복구() {
+        var before = service.create(user.getId(), session, 요청());
+        Long id = before.plan().mealPlanId();
+        var changedRequest = new CreateMealPlanRequest(
+                List.of(재료("양파").getId()),
+                List.of(),
+                true
+        );
+        var snapshot = storage.prepareRegeneration(user.getId(), session, id, changedRequest);
+        doAnswer(invocation -> {
+            if (TransactionSynchronizationManager.isActualTransactionActive()
+                    && jdbc.queryForObject(
+                            "SELECT COUNT(*) FROM meal_plan_usage_counts WHERE user_id = ? AND scope = 'WEEKLY_RESUGGESTION'",
+                            Integer.class,
+                            user.getId()
+                    ) > 0) {
+                entityManager.flush();
+                throw new IllegalStateException("교체 후 응답 실패");
+            }
+            return mockingDetails(menuRepository).getMockCreationSettings()
+                    .getDefaultAnswer().answer(invocation);
+        }).when(menuRepository).findAllWithIngredientsByMealPlanId(any());
+
+        assertThrows(IllegalStateException.class,
+                () -> storage.saveRegeneration(
+                        user.getId(),
+                        session,
+                        id,
+                        snapshot,
+                        MealPlanTestData.regenerated(snapshot.input())
+                ));
+        assertThat(service.getCurrent(user.getId())).isEqualTo(before);
+    }
+
+    // 저장 날짜를 집계 기준으로 사용하고 한국 자정 뒤 새 한도 반환
+    @Test
+    @DisplayName("다시 제안의 자정 이후 저장과 새 날짜 집계")
+    void 다시_제안의_자정_이후_저장과_새_날짜_집계() {
+        now.set(Instant.parse("2026-11-19T14:59:00Z"));
+        Long id = service.create(user.getId(), session, 요청()).plan().mealPlanId();
+        var snapshot = storage.prepareRegeneration(user.getId(), session, id, 요청());
+        now.set(Instant.parse("2026-11-19T15:00:00Z"));
+        var changed = storage.saveRegeneration(
+                user.getId(),
+                session,
+                id,
+                snapshot,
+                MealPlanTestData.regenerated(snapshot.input())
+        );
+        assertThat(changed.remainingWeeklyResuggestionCount()).isEqualTo(1);
+        assertThat(changed.remainingDailyCount()).isEqualTo(14);
+        assertThat(changed.resetsAt()).isEqualTo(Instant.parse("2026-11-20T15:00:00Z"));
     }
 
     // 실제 Spring Data 프록시의 행 락 조회로 위임

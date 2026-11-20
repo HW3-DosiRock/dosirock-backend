@@ -15,8 +15,9 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 
-// 사용자별 주간 계획 생성 진행과 AI 호출 및 저장 흐름 연결
+// 사용자별 주간 계획의 최초 생성과 다시 제안 진행 관리 및 AI 호출과 저장 연결
 @Service
 @RequiredArgsConstructor
 public class MealPlanService {
@@ -44,17 +45,41 @@ public class MealPlanService {
             UUID sessionId,
             CreateMealPlanRequest request
     ) {
+        return generate(userId, () -> {
+            // 생성 조건과 입력 확보를 마친 뒤 DB 트랜잭션 종료
+            var snapshot = storageService.prepare(userId, sessionId, request);
+            // 사용자 락 없이 AI 생성, 전체 제한시간과 내부 재시도는 생성 Service에서 처리
+            var result = generationService.generate(snapshot.input());
+            // AI 처리 중 달라진 세션과 대상 주 및 한도를 저장 트랜잭션에서 재확인
+            return storageService.save(userId, sessionId, snapshot, result);
+        });
+    }
+
+    // 확정 전 계획의 전체 다시 제안, AI 처리 전후의 트랜잭션 분리
+    @Transactional(propagation = Propagation.NEVER)
+    public CurrentMealPlanResponse regenerate(
+            Long userId,
+            UUID sessionId,
+            Long mealPlanId,
+            CreateMealPlanRequest request
+    ) {
+        return generate(userId, () -> {
+            // 기존 구성과 변경 조건 확보 후 사용자 락 없이 AI 요청
+            var snapshot = storageService.prepareRegeneration(userId, sessionId, mealPlanId, request);
+            var result = generationService.regenerate(snapshot.input(), snapshot.previousPlan());
+            // 처리 중 달라진 계획과 세션 및 한도를 재확인하고 교체
+            return storageService.saveRegeneration(userId, sessionId, mealPlanId, snapshot, result);
+        });
+    }
+
+    // 최초 생성과 다시 제안의 진행 관리 및 공개 오류 변환 공유
+    private CurrentMealPlanResponse generate(Long userId, Supplier<CurrentMealPlanResponse> action) {
         // 동일 사용자의 중복 AI 호출을 막기 위한 생성 진행 등록
         if (!generatingUsers.add(userId)) {
             throw new BusinessException(ErrorCode.MEALPLAN_GENERATION_IN_PROGRESS);
         }
         try {
-            // 생성 조건과 입력 확보를 마친 뒤 DB 트랜잭션 종료
-            var snapshot = storageService.prepare(userId, sessionId, request);
-            // 사용자 락 없이 AI 생성, 제한시간과 내부 재시도는 생성 Service에서 처리
-            var result = generationService.generate(snapshot.input());
-            // AI 호출 중 달라진 세션과 대상 주 및 이용 한도를 재확인한 뒤 결과 저장
-            return storageService.save(userId, sessionId, snapshot, result);
+            return action.get();
         } catch (AiGenerationException exception) {
             log.warn("주간 계획 생성 실패: {}", exception.getReason());
             // 내부 제공자 사유와 인증 정보를 공개하지 않고 서비스 오류로 변환
