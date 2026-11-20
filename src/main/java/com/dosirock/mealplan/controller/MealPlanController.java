@@ -2,114 +2,263 @@ package com.dosirock.mealplan.controller;
 
 import com.dosirock.global.response.CommonResponse;
 import com.dosirock.global.security.AuthenticatedUser;
-import com.dosirock.mealplan.domain.MealPlanStatus;
 import com.dosirock.mealplan.dto.CreateMealPlanRequest;
 import com.dosirock.mealplan.dto.CurrentMealPlanResponse;
-import com.dosirock.mealplan.dto.MealPlanResponse;
-import com.dosirock.mealplan.dto.MealPlanResponse.DayPlan;
-import com.dosirock.mealplan.dto.MealPlanResponse.Menu;
-import com.dosirock.mealplan.dto.MealPlanResponse.MenuIngredient;
-import com.dosirock.mealplan.dto.MealPlanResponse.Shortage;
+import com.dosirock.mealplan.service.MealPlanService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.math.BigDecimal;
-import java.time.DayOfWeek;
-import java.time.LocalDate;
-import java.time.ZoneId;
-import java.time.temporal.TemporalAdjusters;
-import java.util.List;
-
-// [더미] 이번 주 도시락 계획 API
-// shortcut: 사용자 공통 월~금 고정 응답, 실제 계획 저장과 AI 연동 구현 시 교체
+// 주간 계획의 생성과 현재 대상 주 조회 및 확정 API
 @RestController
+@RequiredArgsConstructor
+@Tag(name = "주간 계획", description = "주간 계획 생성과 조회 및 확정")
+@SecurityRequirement(name = "bearerAuth")
 @RequestMapping(value = "/api/meal-plans", produces = MediaType.APPLICATION_JSON_VALUE)
 public class MealPlanController {
 
-    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
+    // 실제 생성과 조회, 확정의 비즈니스 흐름 연결
+    private final MealPlanService mealPlanService;
 
-    // 이번 주 계획 조회 (탭을 열 때마다): GET /api/meal-plans/current
-    // 더미는 항상 READY. 화면 시험용으로 NONE이나 GENERATING으로 바꿔 볼 수 있다
+    // 이번 주 계획 조회: GET /api/meal-plans/current
+    @Operation(summary = "이번 주 계획 조회", description = """
+            - 한국 시간 기준 토요일 00:00부터 다음 주 계획 조회
+            - 계획은 자동 생성하지 않으며 냉장고를 비워도 기존 계획 유지
+            """)
+    @ApiResponse(
+            responseCode = "200",
+            description = "대상 주 계획과 보유 재료 여부 및 일일 이용 정보",
+            useReturnTypeSchema = true,
+            content = @Content(examples = @ExampleObject(value = """
+                    {"success":true,"data":{"hasInventory":false,"status":"NONE","weekStartDate":"2026-11-23","defaultSelectedDate":"2026-11-23","plan":null,"remainingDailyCount":15,"resetsAt":"2026-11-23T15:00:00Z"},"error":null}
+                    """))
+    )
+    @ApiResponse(
+            responseCode = "401",
+            description = "AUTH_ACCESS_TOKEN_INVALID",
+            headers = @Header(name = "WWW-Authenticate", schema = @Schema(type = "string")),
+            content = @Content(
+                    schema = @Schema(implementation = CommonResponse.class),
+                    examples = @ExampleObject(name = "AUTH_ACCESS_TOKEN_INVALID", value = """
+                            {"success":false,"data":null,"error":{"code":"AUTH_ACCESS_TOKEN_INVALID","message":"인증이 필요합니다. 다시 로그인해 주세요.","details":null}}
+                            """)
+            )
+    )
     @GetMapping("/current")
     public CommonResponse<CurrentMealPlanResponse> getCurrentMealPlan(
-            @AuthenticationPrincipal AuthenticatedUser user
+            @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser user
     ) {
-        return CommonResponse.success(
-                new CurrentMealPlanResponse(true, MealPlanStatus.READY, dummyPlan())
-        );
+        return CommonResponse.success(mealPlanService.getCurrent(user.userId()));
     }
 
-    // 이번 주 메뉴 제안 받기 (버튼 누를 때만): POST /api/meal-plans
-    // 앱의 요청 대기 화면 확인을 위한 3초 지연, 실제 AI 처리 시간과 무관
+    // 주간 계획 생성: POST /api/meal-plans
+    @Operation(summary = "주간 계획 생성", description = """
+            - 보유 재료와 추천 조건으로 월~금 계획을 생성해 DRAFT로 저장
+            - 대상 주에 계획이 있으면 409 반환, 저장된 계획은 조회 API로 확인
+            - 하루 15회 제한, 성공한 요청만 1회 사용
+            - AI 생성 제한 180초, 앱의 해당 요청 대기는 200초로 설정
+            """)
+    @ApiResponse(
+            responseCode = "201",
+            description = "저장한 주간 계획과 남은 일일 이용 정보",
+            useReturnTypeSchema = true,
+            content = @Content(examples = @ExampleObject(value = """
+                    {"success":true,"data":{"hasInventory":true,"status":"DRAFT","weekStartDate":"2026-11-23","defaultSelectedDate":"2026-11-23","plan":{"mealPlanId":1,"priorityIngredientIds":[1],"preferredIngredientIds":[],"includeSoup":false,"days":[{"dayOfWeek":"MONDAY","date":"2026-11-23","type":"ONE","totalCookMinutes":15,"soup":null,"dishes":[{"menuId":1,"name":"양파달걀볶음밥","cookMinutes":15,"ingredients":[{"ingredientId":1,"name":"양파","amount":50,"unit":"g"},{"ingredientId":39,"name":"달걀","amount":1,"unit":"개"},{"ingredientId":57,"name":"간장","amount":5,"unit":"ml"}]}],"readySides":[]},{"dayOfWeek":"TUESDAY","date":"2026-11-24","type":"ONE","totalCookMinutes":15,"soup":null,"dishes":[{"menuId":2,"name":"달걀덮밥","cookMinutes":15,"ingredients":[{"ingredientId":1,"name":"양파","amount":50,"unit":"g"},{"ingredientId":39,"name":"달걀","amount":1,"unit":"개"},{"ingredientId":57,"name":"간장","amount":5,"unit":"ml"}]}],"readySides":[]},{"dayOfWeek":"WEDNESDAY","date":"2026-11-25","type":"ONE","totalCookMinutes":15,"soup":null,"dishes":[{"menuId":3,"name":"양파덮밥","cookMinutes":15,"ingredients":[{"ingredientId":1,"name":"양파","amount":50,"unit":"g"},{"ingredientId":39,"name":"달걀","amount":1,"unit":"개"},{"ingredientId":57,"name":"간장","amount":5,"unit":"ml"}]}],"readySides":[]},{"dayOfWeek":"THURSDAY","date":"2026-11-26","type":"ONE","totalCookMinutes":15,"soup":null,"dishes":[{"menuId":4,"name":"김치볶음밥","cookMinutes":15,"ingredients":[{"ingredientId":42,"name":"김치","amount":80,"unit":"g"},{"ingredientId":39,"name":"달걀","amount":1,"unit":"개"}]}],"readySides":[]},{"dayOfWeek":"FRIDAY","date":"2026-11-27","type":"ONE","totalCookMinutes":15,"soup":null,"dishes":[{"menuId":5,"name":"김치비빔밥","cookMinutes":15,"ingredients":[{"ingredientId":42,"name":"김치","amount":80,"unit":"g"},{"ingredientId":39,"name":"달걀","amount":1,"unit":"개"}]}],"readySides":[]}]},"remainingDailyCount":14,"resetsAt":"2026-11-23T15:00:00Z"},"error":null}
+                    """))
+    )
+    @ApiResponse(
+            responseCode = "400",
+            description = "입력 검증 또는 요청 형식 오류",
+            content = @Content(
+                    schema = @Schema(implementation = CommonResponse.class),
+                    examples = {
+                        @ExampleObject(name = "VALIDATION_ERROR", value = """
+                            {"success":false,"data":null,"error":{"code":"VALIDATION_ERROR","message":"추천 조건을 확인해 주세요.","details":{"priorityIngredientIds":"같은 재료를 중복으로 선택할 수 없습니다."}}}
+                            """),
+                        @ExampleObject(name = "REQUEST_INVALID_FORMAT", value = """
+                            {"success":false,"data":null,"error":{"code":"REQUEST_INVALID_FORMAT","message":"요청 형식이 올바르지 않습니다.","details":null}}
+                            """)
+                    }
+            )
+    )
+    @ApiResponse(
+            responseCode = "401",
+            description = "AUTH_ACCESS_TOKEN_INVALID",
+            headers = @Header(name = "WWW-Authenticate", schema = @Schema(type = "string")),
+            content = @Content(
+                    schema = @Schema(implementation = CommonResponse.class),
+                    examples = @ExampleObject(name = "AUTH_ACCESS_TOKEN_INVALID", value = """
+                            {"success":false,"data":null,"error":{"code":"AUTH_ACCESS_TOKEN_INVALID","message":"인증이 필요합니다. 다시 로그인해 주세요.","details":null}}
+                            """)
+            )
+    )
+    @ApiResponse(
+            responseCode = "404",
+            description = "INGREDIENT_NOT_FOUND",
+            content = @Content(
+                    schema = @Schema(implementation = CommonResponse.class),
+                    examples = @ExampleObject(name = "INGREDIENT_NOT_FOUND", value = """
+                            {"success":false,"data":null,"error":{"code":"INGREDIENT_NOT_FOUND","message":"재료를 찾을 수 없습니다.","details":{"preferredIngredientIds":"등록되지 않은 재료입니다."}}}
+                            """)
+            )
+    )
+    @ApiResponse(
+            responseCode = "409",
+            description = "기존 계획 또는 생성 진행 중, 재료 부재와 대상 주 변경",
+            content = @Content(
+                    schema = @Schema(implementation = CommonResponse.class),
+                    examples = {
+                        @ExampleObject(name = "MEALPLAN_ALREADY_EXISTS", value = """
+                            {"success":false,"data":null,"error":{"code":"MEALPLAN_ALREADY_EXISTS","message":"이미 생성된 주간 계획이 있습니다. 계획을 다시 조회해 주세요.","details":null}}
+                            """),
+                        @ExampleObject(name = "MEALPLAN_GENERATION_IN_PROGRESS", value = """
+                            {"success":false,"data":null,"error":{"code":"MEALPLAN_GENERATION_IN_PROGRESS","message":"주간 계획을 생성하고 있습니다. 잠시 기다려 주세요.","details":null}}
+                            """),
+                        @ExampleObject(name = "MEALPLAN_INVENTORY_EMPTY", value = """
+                            {"success":false,"data":null,"error":{"code":"MEALPLAN_INVENTORY_EMPTY","message":"냉장고에 재료를 등록한 후 다시 시도해 주세요.","details":null}}
+                            """),
+                        @ExampleObject(name = "MEALPLAN_WEEK_CHANGED", value = """
+                            {"success":false,"data":null,"error":{"code":"MEALPLAN_WEEK_CHANGED","message":"계획 대상 주가 변경됐습니다. 다시 시도해 주세요.","details":null}}
+                            """)
+                    }
+            )
+    )
+    @ApiResponse(
+            responseCode = "429",
+            description = "MEALPLAN_DAILY_LIMIT_EXCEEDED",
+            content = @Content(
+                    schema = @Schema(implementation = CommonResponse.class),
+                    examples = @ExampleObject(name = "MEALPLAN_DAILY_LIMIT_EXCEEDED", value = """
+                            {"success":false,"data":null,"error":{"code":"MEALPLAN_DAILY_LIMIT_EXCEEDED","message":"오늘의 제안 이용 횟수를 모두 사용했습니다. 내일 다시 시도해 주세요.","details":{"resetsAt":"2026-11-23T15:00:00Z"}}}
+                            """)
+            )
+    )
+    @ApiResponse(
+            responseCode = "500",
+            description = "INTERNAL_SERVER_ERROR",
+            content = @Content(
+                    schema = @Schema(implementation = CommonResponse.class),
+                    examples = @ExampleObject(name = "INTERNAL_SERVER_ERROR", value = """
+                            {"success":false,"data":null,"error":{"code":"INTERNAL_SERVER_ERROR","message":"서버 오류가 발생했습니다.","details":null}}
+                            """)
+            )
+    )
+    @ApiResponse(
+            responseCode = "502",
+            description = "MEALPLAN_GENERATION_FAILED",
+            content = @Content(
+                    schema = @Schema(implementation = CommonResponse.class),
+                    examples = @ExampleObject(name = "MEALPLAN_GENERATION_FAILED", value = """
+                            {"success":false,"data":null,"error":{"code":"MEALPLAN_GENERATION_FAILED","message":"제안을 완성하지 못했습니다. 다시 시도해 주세요.","details":null}}
+                            """)
+            )
+    )
+    @ApiResponse(
+            responseCode = "503",
+            description = "MEALPLAN_GENERATION_UNAVAILABLE",
+            content = @Content(
+                    schema = @Schema(implementation = CommonResponse.class),
+                    examples = @ExampleObject(name = "MEALPLAN_GENERATION_UNAVAILABLE", value = """
+                            {"success":false,"data":null,"error":{"code":"MEALPLAN_GENERATION_UNAVAILABLE","message":"일시적으로 제안을 생성할 수 없습니다. 잠시 후 다시 시도해 주세요.","details":null}}
+                            """)
+            )
+    )
+    @ApiResponse(
+            responseCode = "504",
+            description = "MEALPLAN_GENERATION_TIMEOUT",
+            content = @Content(
+                    schema = @Schema(implementation = CommonResponse.class),
+                    examples = @ExampleObject(name = "MEALPLAN_GENERATION_TIMEOUT", value = """
+                            {"success":false,"data":null,"error":{"code":"MEALPLAN_GENERATION_TIMEOUT","message":"생성 시간이 초과됐습니다. 다시 시도해 주세요.","details":null}}
+                            """)
+            )
+    )
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
-    public CommonResponse<MealPlanResponse> createMealPlan(
-            @AuthenticationPrincipal AuthenticatedUser user,
-            @RequestBody CreateMealPlanRequest request
-    ) throws InterruptedException {
-        Thread.sleep(3_000);
-        return CommonResponse.success(dummyPlan());
+    @ResponseStatus(HttpStatus.CREATED)
+    public CommonResponse<CurrentMealPlanResponse> createMealPlan(
+            @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser user,
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    content = @Content(examples = @ExampleObject(value = """
+                            {"priorityIngredientIds":[1],"preferredIngredientIds":[],"includeSoup":false}
+                            """))
+            )
+            @Valid @RequestBody CreateMealPlanRequest request
+    ) {
+        return CommonResponse.success(mealPlanService.create(user.userId(), user.sessionId(), request));
     }
 
-    // 고정된 월~금 계획
-    private MealPlanResponse dummyPlan() {
-        LocalDate monday = LocalDate.now(SEOUL).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
-
-        List<DayPlan> days = List.of(
-                day(monday, DayOfWeek.MONDAY, menu("닭고기 간장조림", 25,
-                        List.of(have(35L, "닭고기", "250", "g"), have(1L, "양파", "100", "g"), have(57L, "간장", "10", "ml")),
-                        List.of("닭고기를 한입 크기로 썰어요.", "양파를 채 썰어요.",
-                                "팬에 닭고기를 굽다가 양파를 넣어요.", "간장과 물을 넣고 졸여요."))),
-                day(monday, DayOfWeek.TUESDAY, menu("팽이버섯 달걀말이", 15,
-                        List.of(have(39L, "달걀", "2", "개"), have(25L, "팽이버섯", "100", "g"), need(5L, "대파", "20", "g")),
-                        List.of("달걀을 풀어요.", "팽이버섯과 대파를 잘게 썰어 넣어요.",
-                                "약불에서 얇게 부쳐요.", "돌돌 말아 한 김 식혀 썰어요."))),
-                day(monday, DayOfWeek.WEDNESDAY, menu("두부조림", 20,
-                        List.of(have(40L, "두부", "300", "g"), have(57L, "간장", "10", "ml"), need(5L, "대파", "20", "g")),
-                        List.of("두부를 도톰하게 썰어요.", "앞뒤로 노릇하게 구워요.",
-                                "간장 양념을 끼얹어요.", "대파를 올려 졸여요."))),
-                day(monday, DayOfWeek.THURSDAY, menu("닭고기 양파볶음", 20,
-                        List.of(have(35L, "닭고기", "250", "g"), have(1L, "양파", "100", "g")),
-                        List.of("닭고기를 먹기 좋게 썰어요.", "양파를 굵게 썰어요.",
-                                "닭고기를 먼저 볶아요.", "양파를 넣고 숨이 죽을 때까지 볶아요."))),
-                day(monday, DayOfWeek.FRIDAY, menu("달걀 볶음밥", 15,
-                        List.of(have(39L, "달걀", "2", "개"), have(1L, "양파", "50", "g"), need(5L, "대파", "20", "g")),
-                        List.of("양파와 대파를 잘게 썰어요.", "대파로 파기름을 내요.",
-                                "달걀을 스크램블해요.", "밥을 넣고 함께 볶아요.")))
-        );
-
-        List<Shortage> shortages = List.of(
-                new Shortage(5L, "대파", new BigDecimal("60"), "g")
-        );
-
-        return new MealPlanResponse(monday, days, shortages);
-    }
-
-    // 아래는 더미 데이터를 짧게 쓰기 위한 도우미
-
-    private static DayPlan day(LocalDate monday, DayOfWeek dayOfWeek, Menu... menus) {
-        int total = 0;
-        for (Menu menu : menus) {
-            total += menu.cookMinutes();
-        }
-        return new DayPlan(dayOfWeek, monday.with(dayOfWeek), total, List.of(menus));
-    }
-
-    private static Menu menu(String name, int cookMinutes, List<MenuIngredient> ingredients, List<String> steps) {
-        return new Menu(name, cookMinutes, ingredients, steps);
-    }
-
-    // 냉장고에 있는 재료
-    private static MenuIngredient have(Long id, String name, String amount, String unit) {
-        return new MenuIngredient(id, name, new BigDecimal(amount), unit, true);
-    }
-
-    // 냉장고에 없는 재료
-    private static MenuIngredient need(Long id, String name, String amount, String unit) {
-        return new MenuIngredient(id, name, new BigDecimal(amount), unit, false);
+    // 주간 계획 확정: POST /api/meal-plans/{mealPlanId}/confirm
+    @Operation(summary = "주간 계획 확정", description = """
+            - 본인 소유 계획 확정, 이미 확정한 계획은 변경 없이 성공
+            - 확정 취소와 초안 복귀 미제공
+            - 재고와 일일 이용 횟수 유지
+            """)
+    @ApiResponse(
+            responseCode = "200",
+            description = "확정 완료",
+            content = @Content(
+                    schema = @Schema(implementation = CommonResponse.class),
+                    examples = @ExampleObject(value = """
+                            {"success":true,"data":null,"error":null}
+                            """)
+            )
+    )
+    @ApiResponse(
+            responseCode = "400",
+            description = "REQUEST_INVALID_FORMAT",
+            content = @Content(
+                    schema = @Schema(implementation = CommonResponse.class),
+                    examples = @ExampleObject(name = "REQUEST_INVALID_FORMAT", value = """
+                            {"success":false,"data":null,"error":{"code":"REQUEST_INVALID_FORMAT","message":"요청 형식이 올바르지 않습니다.","details":null}}
+                            """)
+            )
+    )
+    @ApiResponse(
+            responseCode = "401",
+            description = "AUTH_ACCESS_TOKEN_INVALID",
+            headers = @Header(name = "WWW-Authenticate", schema = @Schema(type = "string")),
+            content = @Content(
+                    schema = @Schema(implementation = CommonResponse.class),
+                    examples = @ExampleObject(name = "AUTH_ACCESS_TOKEN_INVALID", value = """
+                            {"success":false,"data":null,"error":{"code":"AUTH_ACCESS_TOKEN_INVALID","message":"인증이 필요합니다. 다시 로그인해 주세요.","details":null}}
+                            """)
+            )
+    )
+    @ApiResponse(
+            responseCode = "404",
+            description = "MEALPLAN_NOT_FOUND",
+            content = @Content(
+                    schema = @Schema(implementation = CommonResponse.class),
+                    examples = @ExampleObject(name = "MEALPLAN_NOT_FOUND", value = """
+                            {"success":false,"data":null,"error":{"code":"MEALPLAN_NOT_FOUND","message":"주간 계획을 찾을 수 없습니다.","details":null}}
+                            """)
+            )
+    )
+    @PostMapping("/{mealPlanId}/confirm")
+    public CommonResponse<Void> confirm(
+            @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser user,
+            @Parameter(description = "조회 또는 생성 응답의 계획 식별자", example = "1")
+            @PathVariable Long mealPlanId
+    ) {
+        mealPlanService.confirm(user.userId(), user.sessionId(), mealPlanId);
+        return CommonResponse.noData();
     }
 }
