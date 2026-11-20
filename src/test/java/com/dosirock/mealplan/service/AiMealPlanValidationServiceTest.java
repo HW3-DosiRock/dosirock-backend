@@ -1,7 +1,9 @@
 package com.dosirock.mealplan.service;
 
 import com.dosirock.ingredient.domain.IngredientManagementType;
+import com.dosirock.mealplan.dto.AiMealPlanDayRequest;
 import com.dosirock.mealplan.dto.AiMealPlanRequest;
+import com.dosirock.mealplan.dto.AiMealPlanResponse;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -13,6 +15,8 @@ import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.math.BigDecimal;
+import java.time.DayOfWeek;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -20,7 +24,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class AiMealPlanValidationServiceTest {
     private final WeeklyTestData data = new WeeklyTestData();
 
-    // 검증기 자원 정리
+    // 입력 검증에 사용한 ValidatorFactory 자원 정리
     @AfterEach
     void 자원_정리() {
         data.close();
@@ -359,6 +363,164 @@ class AiMealPlanValidationServiceTest {
         ObjectNode plan = simplePlan();
         amount(plan).put("quantity", new BigDecimal("300.00000000000000001"));
         assertInvalid(input(), plan.toString(), "소수");
+    }
+
+    // 하루 결과만 교체하고 다른 4일과 원본 입력을 그대로 보존하는지 검증
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1, 2, 3})
+    @DisplayName("요일별 정상 결과의 주간 합산과 다른 요일 유지")
+    void 요일별_정상_결과의_주간_합산과_다른_요일_유지(int index) {
+        var request = data.dayRequest(index, DayOfWeek.MONDAY);
+        String before = data.mapper.writeValueAsString(request.previousPlan());
+        var result = data.validation.validateDay(request, data.replacementDay(index, DayOfWeek.MONDAY).toString());
+
+        assertThat(result.errors()).isEmpty();
+        assertThat(result.isValid()).isTrue();
+        for (int day = 1; day < 5; day++) {
+            assertThat(result.response().days().get(day)).isEqualTo(request.previousPlan().days().get(day));
+        }
+        assertThat(result.response().days().get(0)).isNotEqualTo(request.previousPlan().days().get(0));
+        assertThat(data.mapper.writeValueAsString(request.previousPlan())).isEqualTo(before);
+    }
+
+    // 교체 전 해당 요일과 다른 요일 및 국물 메뉴의 공백만 바꾼 재사용 거부 검증
+    @ParameterizedTest
+    @ValueSource(strings = {"sameDay", "otherDay", "soup"})
+    @DisplayName("요일별 다시 제안의 기존 주간 조리 메뉴 제외")
+    void 요일별_다시_제안의_기존_주간_조리_메뉴_제외(String source) {
+        var request = data.dayRequest(3, DayOfWeek.MONDAY);
+        String name = switch (source) {
+            case "otherDay" -> request.previousPlan().days().get(1).dishes().get(0).name();
+            case "soup" -> request.previousPlan().days().stream()
+                    .filter(day -> day.soup() != null)
+                    .findFirst().orElseThrow().soup().name();
+            default -> request.previousPlan().days().get(0).dishes().get(0).name();
+        };
+        ObjectNode replacement = data.replacementDay(3, DayOfWeek.MONDAY);
+        ((ObjectNode) replacement.path("dishes")
+                .path(0)).put("name", " " + name.replace(" ", "  ") + " ");
+
+        var result = data.validation.validateDay(request, replacement.toString());
+
+        assertThat(result.isValid()).isFalse();
+        assertThat(result.errors()).anyMatch(error -> error.contains("재사용"));
+    }
+
+    // 하루 응답에도 엄격한 필드와 자료형 및 대상 요일 검증을 적용하는지 확인
+    @ParameterizedTest
+    @ValueSource(strings = {"weekday", "extra", "missing", "quantityString", "fractionalMinutes", "wholeWeek", "null", "empty"})
+    @DisplayName("요일별 출력의 형식과 대상 요일 오류 거부")
+    void 요일별_출력의_형식과_대상_요일_오류_거부(String fault) {
+        ObjectNode replacement = data.replacementDay(2, DayOfWeek.MONDAY);
+        ObjectNode dish = (ObjectNode) replacement.path("dishes")
+                .path(0);
+        switch (fault) {
+            case "weekday" -> replacement.put("weekday", "TUESDAY");
+            case "extra" -> replacement.put("unexpected", true);
+            case "missing" -> replacement.remove("readySides");
+            case "quantityString" -> ((ObjectNode) dish.path("ingredients")
+                    .path(0)).put("quantity", "10");
+            case "fractionalMinutes" -> dish.put("estimatedMinutes", 1.5);
+            case "empty" -> replacement.putArray("dishes");
+        }
+        String json = "wholeWeek".equals(fault) ? data.plan(2).toString()
+                : "null".equals(fault) ? "null" : replacement.toString();
+
+        var result = data.validation.validateDay(data.dayRequest(2, DayOfWeek.MONDAY), json);
+
+        assertThat(result.isValid()).isFalse();
+        assertThat(result.response()).isNull();
+        assertThat(result.errors()).isNotEmpty();
+    }
+
+    // 기존 주간의 조건 충족 여부가 아닌 교체 후의 요리와 상비 반찬 합산으로 조건 판정 검증
+    @Test
+    @DisplayName("요일 교체 후 우선 재료와 희망 재료의 상비 반찬 합산")
+    void 요일_교체_후_우선_재료와_희망_재료의_상비_반찬_합산() {
+        ObjectNode conditions = emptyConditions();
+        conditions.putArray("priorityIngredientIds").add(data.id("김치"));
+        conditions.putArray("preferredIngredientIds").add(data.id("김치"));
+        ObjectNode previous = simplePlan();
+        ObjectNode replacement = day(previous.deepCopy(), 0);
+        ((ObjectNode) replacement.path("dishes")
+                .path(0)).put("name", "새 양파 요리");
+        replacement.withArray("readySides").add(amount("김치"));
+        var request = new AiMealPlanDayRequest(
+                request(conditions),
+                data.mapper.treeToValue(previous, AiMealPlanResponse.class),
+                DayOfWeek.MONDAY
+        );
+
+        assertThat(data.validation.validateDay(request, replacement.toString()).isValid()).isTrue();
+        replacement.putArray("readySides");
+        var failed = data.validation.validateDay(request, replacement.toString());
+        assertThat(failed.errors()).anyMatch(error -> error.contains("priorityIngredientIds"));
+        assertThat(failed.errors()).anyMatch(error -> error.contains("preferredIngredientIds"));
+    }
+
+    // 유지할 요일의 사용 일수와 합산한 희망 재료 상한 거부 검증
+    @Test
+    @DisplayName("요일 교체 후 희망 재료의 주간 사용 일수 초과 거부")
+    void 요일_교체_후_희망_재료의_주간_사용_일수_초과_거부() {
+        ObjectNode conditions = emptyConditions();
+        conditions.putArray("preferredIngredientIds").add(data.id("양파"));
+        ObjectNode previous = simplePlan();
+        ObjectNode replacement = day(previous.deepCopy(), 0);
+        ((ObjectNode) replacement.path("dishes")
+                .path(0)).put("name", "새 양파 요리");
+        var request = new AiMealPlanDayRequest(
+                request(conditions),
+                data.mapper.treeToValue(previous, AiMealPlanResponse.class),
+                DayOfWeek.MONDAY
+        );
+
+        assertThat(data.validation.validateDay(request, replacement.toString()).errors())
+                .anyMatch(error -> error.contains("주 1~2일"));
+    }
+
+    // 새 하루만이 아닌 유지할 요일까지 포함한 국물 일수와 추가 재료 상한 검증
+    @Test
+    @DisplayName("요일 교체 후 주간 국물 일수와 추가 재료 상한 검증")
+    void 요일_교체_후_주간_국물_일수와_추가_재료_상한_검증() {
+        ObjectNode conditions = emptyConditions();
+        conditions.put("includeSoup", true);
+        ObjectNode previous = simplePlan();
+        for (int index = 0; index < 3; index++) {
+            day(previous, index).put("type", "SOUP");
+            day(previous, index).set("soup", dish(previous, index).deepCopy().put("name", "기존 국 " + index));
+        }
+        ObjectNode replacement = day(previous.deepCopy(), 4);
+        replacement.put("type", "SOUP");
+        ((ObjectNode) replacement.path("dishes")
+                .path(0)).put("name", "새 반찬");
+        replacement.set("soup", dish(previous, 4).deepCopy().put("name", "새 국"));
+        var request = new AiMealPlanDayRequest(
+                request(conditions),
+                data.mapper.treeToValue(previous, AiMealPlanResponse.class),
+                DayOfWeek.FRIDAY
+        );
+        assertThat(data.validation.validateDay(request, replacement.toString()).errors())
+                .anyMatch(error -> error.contains("주 3일"));
+
+        conditions = emptyConditions();
+        conditions.putArray("inventory");
+        previous = simplePlan();
+        replacement = day(previous.deepCopy(), 0);
+        ObjectNode newDish = (ObjectNode) replacement.path("dishes")
+                .path(0);
+        newDish.put("name", "새 재료 요리");
+        ArrayNode amounts = newDish.putArray("ingredients");
+        input().allowedIngredients().stream().limit(9).forEach(ingredient -> amounts.addObject()
+                .put("ingredientId", ingredient.ingredientId())
+                .put("quantity", 10)
+                .put("unit", ingredient.unit()));
+        request = new AiMealPlanDayRequest(
+                request(conditions),
+                data.mapper.treeToValue(previous, AiMealPlanResponse.class),
+                DayOfWeek.MONDAY
+        );
+        assertThat(data.validation.validateDay(request, replacement.toString()).errors())
+                .anyMatch(error -> error.contains("8종"));
     }
 
     // 추천 조건이 없는 독립 입력 구성

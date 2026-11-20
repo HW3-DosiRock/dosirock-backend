@@ -5,17 +5,21 @@ import com.dosirock.external.ai.dto.OpenAiRequest;
 import com.dosirock.external.ai.dto.OpenAiResponse;
 import com.dosirock.external.ai.exception.AiGenerationException;
 import com.dosirock.external.ai.exception.AiGenerationException.Reason;
+import com.dosirock.mealplan.dto.AiMealPlanDayRequest;
 import com.dosirock.mealplan.dto.AiMealPlanRequest;
 import com.dosirock.mealplan.dto.AiMealPlanResponse;
+import com.dosirock.mealplan.service.AiMealPlanValidationService.ValidationResult;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.LongSupplier;
+import java.util.function.Supplier;
 
-// 주간 제안 호출과 검증 및 재시도를 전체 제한시간 안에서 처리
+// 최초 주간 제안과 주간 전체 및 요일별 다시 제안의 호출과 검증 및 전체 제한시간 처리
 @Service
 public class AiMealPlanGenerationService {
 
@@ -68,10 +72,31 @@ public class AiMealPlanGenerationService {
 
     // 최초 호출과 추가 1회 안에서 검증된 제안 반환, 최종 실패는 예외로 전달
     public AiMealPlanResponse generate(AiMealPlanRequest input) {
+        return generate(() -> prompt.createRequest(input), output -> validation.validate(input, output));
+    }
+
+    // 기존 전체 구성과 변경한 조건으로 검증된 새 주간 제안 반환
+    public AiMealPlanResponse regenerate(AiMealPlanRequest input, AiMealPlanResponse previousPlan) {
+        return generate(
+                () -> prompt.createRegenerationRequest(input, previousPlan),
+                output -> validation.validate(input, output)
+        );
+    }
+
+    // 하루만 생성한 뒤 기존 나머지 요일과 합쳐 검증한 전체 주간 구성 반환
+    public AiMealPlanResponse generateDay(AiMealPlanDayRequest input) {
+        return generate(() -> prompt.createDayRequest(input), output -> validation.validateDay(input, output));
+    }
+
+    // 경로별 요청 구성과 검증 함수를 전달받아 같은 호출 횟수 및 전체 제한시간으로 처리
+    private AiMealPlanResponse generate(
+            Supplier<OpenAiRequest> requestFactory,
+            Function<String, ValidationResult> responseValidator
+    ) {
         long startedAt = nanoTime.getAsLong();
         remaining(startedAt);
         // 피드백 재시도에서도 지침과 입력을 유지할 최초 요청 보관
-        OpenAiRequest originalRequest = prompt.createRequest(input);
+        OpenAiRequest originalRequest = requestFactory.get();
         OpenAiRequest request = originalRequest;
         int attempts = 0;
         while (true) {
@@ -100,7 +125,7 @@ public class AiMealPlanGenerationService {
                 continue;
             }
             remaining(startedAt);
-            var result = validation.validate(input, output.outputJson());
+            var result = responseValidator.apply(output.outputJson());
             // 응답 수신뿐 아니라 마지막 검증까지 제한시간 안에 완료된 결과만 성공
             remaining(startedAt);
             if (result.isValid()) {
