@@ -3,6 +3,7 @@ package com.dosirock.mealplan.service;
 import com.dosirock.external.ai.exception.AiGenerationException;
 import com.dosirock.global.exception.BusinessException;
 import com.dosirock.global.exception.ErrorCode;
+import com.dosirock.mealplan.dto.AiMealPlanDayRequest;
 import com.dosirock.mealplan.dto.CreateMealPlanRequest;
 import com.dosirock.mealplan.dto.CurrentMealPlanResponse;
 import lombok.RequiredArgsConstructor;
@@ -12,6 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.DayOfWeek;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -22,7 +24,7 @@ import java.util.function.Supplier;
 @RequiredArgsConstructor
 public class MealPlanService {
 
-    // 제공자 원문 없이 최종 실패 사유 코드만 기록
+    // AI 서버의 오류 응답 내용 대신 실패 사유 코드만 로그에 기록
     private static final Logger log = LoggerFactory.getLogger(MealPlanService.class);
 
     // 입력 확보와 최종 저장, 실제 조회 및 확정의 트랜잭션 처리
@@ -30,7 +32,7 @@ public class MealPlanService {
     // 내부 재시도와 전체 제한시간을 포함한 기존 AI 생성 처리
     private final AiMealPlanGenerationService generationService;
 
-    // shortcut: 단일 앱 인스턴스 내 중복 AI 호출 차단, 다중 인스턴스 도입 시 진행 정보 공유 필요
+    // 같은 사용자에 대한 중복 AI 호출 차단, 앱 서버가 여러 대이면 서버 간 진행 정보 공유 필요
     private final Set<Long> generatingUsers = ConcurrentHashMap.newKeySet();
 
     // 현재 대상 주의 저장 계획과 이용 정보 조회
@@ -72,6 +74,32 @@ public class MealPlanService {
         });
     }
 
+    // 저장된 추천 조건으로 선택한 요일 생성, AI 처리 전후의 트랜잭션 분리
+    @Transactional(propagation = Propagation.NEVER)
+    public CurrentMealPlanResponse regenerateDay(
+            Long userId,
+            UUID sessionId,
+            Long mealPlanId,
+            DayOfWeek dayOfWeek
+    ) {
+        return generate(userId, () -> {
+            // 저장된 추천 조건과 주간 계획 확보 후 DB 트랜잭션 종료
+            var snapshot = storageService.prepareDayRegeneration(userId, sessionId, mealPlanId, dayOfWeek);
+            var input = new AiMealPlanDayRequest(snapshot.input(), snapshot.previousPlan(), dayOfWeek);
+            // 사용자 락 없이 하루 생성과 유지할 요일을 합친 주간 계획 검증
+            var result = generationService.generateDay(input);
+            // 저장할 때는 대상 요일만 교체하고 다른 요일과 추천 조건 유지
+            return storageService.saveDayRegeneration(
+                    userId,
+                    sessionId,
+                    mealPlanId,
+                    dayOfWeek,
+                    snapshot,
+                    result
+            );
+        });
+    }
+
     // 최초 생성과 다시 제안의 진행 관리 및 공개 오류 변환 공유
     private CurrentMealPlanResponse generate(Long userId, Supplier<CurrentMealPlanResponse> action) {
         // 동일 사용자의 중복 AI 호출을 막기 위한 생성 진행 등록
@@ -82,7 +110,7 @@ public class MealPlanService {
             return action.get();
         } catch (AiGenerationException exception) {
             log.warn("주간 계획 생성 실패: {}", exception.getReason());
-            // 내부 제공자 사유와 인증 정보를 공개하지 않고 서비스 오류로 변환
+            // AI 서버의 오류 내용과 인증 정보를 응답에 포함하지 않고 서비스 오류로 변환
             ErrorCode code = switch (exception.getReason()) {
                 case TIMEOUT -> ErrorCode.MEALPLAN_GENERATION_TIMEOUT;
                 case SERVER_ERROR, NETWORK_ERROR, RATE_LIMITED, LOCAL_CAPACITY, INTERRUPTED ->

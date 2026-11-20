@@ -5,6 +5,7 @@ import com.dosirock.external.ai.exception.AiGenerationException;
 import com.dosirock.global.exception.BusinessException;
 import com.dosirock.global.exception.ErrorCode;
 import com.dosirock.mealplan.domain.MealPlanStatus;
+import com.dosirock.mealplan.dto.AiMealPlanDayRequest;
 import com.dosirock.mealplan.dto.AiMealPlanRequest;
 import com.dosirock.mealplan.dto.AiMealPlanResponse;
 import com.dosirock.mealplan.dto.CreateMealPlanRequest;
@@ -14,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
+import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -207,6 +209,79 @@ class MealPlanServiceTest {
         });
         service.regenerate(1L, session, 7L, request);
         verify(storage, never()).prepare(any(), any(), any());
+    }
+
+    // 저장된 조건과 기존 계획 및 대상 요일을 AI 생성과 저장에 전달
+    @Test
+    @DisplayName("요일별 계획 다시 제안의 입력과 AI 및 저장 연결")
+    void 요일별_계획_다시_제안의_입력과_AI_및_저장_연결() {
+        var previous = new MealPlanStorageService.RegenerationSnapshot(input, 3, generated, Set.of(1L));
+        var dayInput = new AiMealPlanDayRequest(input, generated, DayOfWeek.WEDNESDAY);
+        when(storage.prepareDayRegeneration(1L, session, 7L, DayOfWeek.WEDNESDAY)).thenReturn(previous);
+        when(generation.generateDay(dayInput)).thenReturn(generated);
+        when(storage.saveDayRegeneration(1L, session, 7L, DayOfWeek.WEDNESDAY, previous, generated))
+                .thenReturn(response());
+
+        assertThat(service.regenerateDay(1L, session, 7L, DayOfWeek.WEDNESDAY)).isEqualTo(response());
+        verify(storage).saveDayRegeneration(1L, session, 7L, DayOfWeek.WEDNESDAY, previous, generated);
+    }
+
+    // 요일별 생성도 같은 공개 오류 변환을 사용하고 실패 후 진행 해제
+    @ParameterizedTest
+    @EnumSource(Reason.class)
+    @DisplayName("요일별 계획 AI 실패의 공개 오류 변환과 진행 해제")
+    void 요일별_계획_AI_실패의_공개_오류_변환과_진행_해제(Reason reason) {
+        var previous = new MealPlanStorageService.RegenerationSnapshot(input, 3, generated, Set.of(1L));
+        when(storage.prepareDayRegeneration(1L, session, 7L, DayOfWeek.WEDNESDAY)).thenReturn(previous);
+        when(generation.generateDay(any())).thenThrow(new AiGenerationException(reason)).thenReturn(generated);
+        ErrorCode expected = switch (reason) {
+            case TIMEOUT -> ErrorCode.MEALPLAN_GENERATION_TIMEOUT;
+            case SERVER_ERROR, NETWORK_ERROR, RATE_LIMITED, LOCAL_CAPACITY, INTERRUPTED -> ErrorCode.MEALPLAN_GENERATION_UNAVAILABLE;
+            case VALIDATION_FAILED, INVALID_RESPONSE, REFUSAL, INCOMPLETE -> ErrorCode.MEALPLAN_GENERATION_FAILED;
+            default -> ErrorCode.INTERNAL_SERVER_ERROR;
+        };
+
+        var exception = assertThrows(BusinessException.class,
+                () -> service.regenerateDay(1L, session, 7L, DayOfWeek.WEDNESDAY));
+        assertThat(exception.getErrorCode()).isEqualTo(expected);
+        verify(storage, never()).saveDayRegeneration(any(), any(), any(), any(), any(), any());
+        service.regenerateDay(1L, session, 7L, DayOfWeek.WEDNESDAY);
+        verify(storage).saveDayRegeneration(1L, session, 7L, DayOfWeek.WEDNESDAY, previous, generated);
+    }
+
+    // 요일별 생성 중 세 경로 모두 같은 사용자에 대한 추가 호출 차단
+    @Test
+    @DisplayName("요일별 생성 중 최초 생성과 두 다시 제안 경로의 차단")
+    void 요일별_생성_중_최초_생성과_두_다시_제안_경로의_차단() {
+        var previous = new MealPlanStorageService.RegenerationSnapshot(input, 3, generated, Set.of(1L));
+        when(storage.prepareDayRegeneration(1L, session, 7L, DayOfWeek.WEDNESDAY)).thenReturn(previous);
+        when(generation.generateDay(any())).thenAnswer(invocation -> {
+            assertThat(assertThrows(BusinessException.class, () -> service.create(1L, session, request)).getErrorCode())
+                    .isEqualTo(ErrorCode.MEALPLAN_GENERATION_IN_PROGRESS);
+            assertThat(assertThrows(BusinessException.class, () -> service.regenerate(1L, session, 7L, request)).getErrorCode())
+                    .isEqualTo(ErrorCode.MEALPLAN_GENERATION_IN_PROGRESS);
+            assertThat(assertThrows(BusinessException.class, () -> service.regenerateDay(1L, session, 7L, DayOfWeek.MONDAY)).getErrorCode())
+                    .isEqualTo(ErrorCode.MEALPLAN_GENERATION_IN_PROGRESS);
+            return generated;
+        });
+
+        service.regenerateDay(1L, session, 7L, DayOfWeek.WEDNESDAY);
+        verify(storage, never()).prepare(any(), any(), any());
+        verify(storage, never()).prepareRegeneration(any(), any(), any(), any());
+    }
+
+    // 요일별 저장 실패가 다음 사용자 요청을 차단하지 않는지 확인
+    @Test
+    @DisplayName("요일별 저장 실패 후 생성 진행 해제")
+    void 요일별_저장_실패_후_생성_진행_해제() {
+        var previous = new MealPlanStorageService.RegenerationSnapshot(input, 3, generated, Set.of(1L));
+        when(storage.prepareDayRegeneration(1L, session, 7L, DayOfWeek.WEDNESDAY)).thenReturn(previous);
+        when(generation.generateDay(any())).thenReturn(generated);
+        when(storage.saveDayRegeneration(1L, session, 7L, DayOfWeek.WEDNESDAY, previous, generated))
+                .thenThrow(new IllegalStateException()).thenReturn(response());
+
+        assertThrows(IllegalStateException.class, () -> service.regenerateDay(1L, session, 7L, DayOfWeek.WEDNESDAY));
+        assertThat(service.regenerateDay(1L, session, 7L, DayOfWeek.WEDNESDAY)).isEqualTo(response());
     }
 
     // 흐름 연결 테스트에서 사용할 저장 응답

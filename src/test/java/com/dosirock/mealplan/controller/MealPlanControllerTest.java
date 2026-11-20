@@ -17,6 +17,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -30,6 +31,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.Clock;
+import java.time.DayOfWeek;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -96,6 +98,8 @@ class MealPlanControllerTest {
                 invocation -> MealPlanTestData.result(invocation.getArgument(0)));
         when(generation.regenerate(any(), any())).thenAnswer(
                 invocation -> MealPlanTestData.regenerated(invocation.getArgument(0)));
+        when(generation.generateDay(any())).thenAnswer(
+                invocation -> MealPlanTestData.regeneratedDay(invocation.getArgument(0)));
     }
 
     // 이 클래스에서 생성한 사용자와 연결된 계획 및 이용 이력만 정리
@@ -274,6 +278,23 @@ class MealPlanControllerTest {
                 "MEALPLAN_CONCURRENTLY_MODIFIED", "MEALPLAN_ALREADY_CONFIRMED", "MEALPLAN_RESUGGESTION_LIMIT_EXCEEDED");
         assertThat(body).doesNotContain("\"GENERATING\"", "\"READY\"", "\"shortages\"", "\"steps\"");
         assertThat(body).contains("remainingDailyCount", "resetsAt", "mealPlanId", "menuId", "readySides");
+        JsonNode day = docs.path("paths")
+                .path("/api/meal-plans/{mealPlanId}/days/{dayOfWeek}/regenerate")
+                .path("post");
+        assertThat(day.has("requestBody")).isFalse();
+        assertThat(day.path("security").isEmpty()).isFalse();
+        for (String code : List.of("200", "400", "401", "404", "409", "429", "500", "502", "503", "504")) {
+            assertThat(day.path("responses").has(code)).isTrue();
+        }
+        boolean foundWeekday = false;
+        for (JsonNode parameter : day.path("parameters")) {
+            if (parameter.path("name").asString().equals("dayOfWeek")) {
+                foundWeekday = true;
+                assertThat(parameter.path("schema").path("enum").toString())
+                        .isEqualTo("[\"MONDAY\",\"TUESDAY\",\"WEDNESDAY\",\"THURSDAY\",\"FRIDAY\"]");
+            }
+        }
+        assertThat(foundWeekday).isTrue();
     }
 
     // 로그인 가능한 테스트 사용자 생성과 정리 대상 추적
@@ -343,6 +364,102 @@ class MealPlanControllerTest {
                         .contentType(MediaType.APPLICATION_JSON).content(REQUEST))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error.code").value("MEALPLAN_ALREADY_CONFIRMED"));
+    }
+
+    // 월~금 경로에서 선택한 요일만 변경하고 전체 계획과 남은 횟수 반환
+    @ParameterizedTest
+    @EnumSource(value = DayOfWeek.class, names = {"MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"})
+    @DisplayName("요일별 계획 다시 제안의 성공과 다른 요일 유지")
+    void 요일별_계획_다시_제안의_성공과_다른_요일_유지(DayOfWeek dayOfWeek) throws Exception {
+        long id = 계획_생성();
+        String beforeBody = mvc.perform(get("/api/meal-plans/current").header("Authorization", authorization))
+                .andReturn().getResponse().getContentAsString();
+        JsonNode before = mapper.readTree(beforeBody).path("data").path("plan").path("days");
+
+        String body = mvc.perform(post("/api/meal-plans/{id}/days/{day}/regenerate", id, dayOfWeek)
+                        .header("Authorization", authorization))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.plan.days.length()").value(5))
+                .andExpect(jsonPath("$.data.plan.mealPlanId").value(id))
+                .andExpect(jsonPath("$.data.remainingDailyCount").value(13))
+                .andExpect(jsonPath("$.data.remainingWeeklyResuggestionCount").value(2))
+                .andReturn().getResponse().getContentAsString();
+        JsonNode after = mapper.readTree(body).path("data").path("plan").path("days");
+        for (int index = 0; index < 5; index++) {
+            if (index == dayOfWeek.getValue() - 1) {
+                assertThat(after.path(index).path("remainingResuggestionCount").asInt()).isEqualTo(1);
+            } else {
+                assertThat(after.path(index)).isEqualTo(before.path(index));
+            }
+        }
+    }
+
+    // 미인증과 잘못된 요일 문자열, 유효한 enum인 주말을 구분한 오류 확인
+    @Test
+    @DisplayName("요일별 요청의 인증과 요일 형식 및 주말 오류")
+    void 요일별_요청의_인증과_요일_형식_및_주말_오류() throws Exception {
+        mvc.perform(post("/api/meal-plans/1/days/MONDAY/regenerate")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/meal-plans/1/days/WRONG/regenerate").header("Authorization", authorization))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("REQUEST_INVALID_FORMAT"));
+        for (String day : List.of("SATURDAY", "SUNDAY")) {
+            mvc.perform(post("/api/meal-plans/1/days/{day}/regenerate", day).header("Authorization", authorization))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"))
+                    .andExpect(jsonPath("$.error.details.dayOfWeek").value("월요일부터 금요일까지 선택해 주세요."));
+        }
+        verifyNoInteractions(generation);
+    }
+
+    // 요일별 안내는 요청한 요일을 사용하고 다른 요일의 남은 횟수는 독립 유지
+    @Test
+    @DisplayName("요일별 횟수 소진의 429와 요일별 독립 집계")
+    void 요일별_횟수_소진의_429와_요일별_독립_집계() throws Exception {
+        long id = 계획_생성();
+        for (int index = 0; index < 2; index++) {
+            mvc.perform(post("/api/meal-plans/{id}/days/FRIDAY/regenerate", id).header("Authorization", authorization))
+                    .andExpect(status().isOk());
+        }
+        mvc.perform(post("/api/meal-plans/{id}/days/FRIDAY/regenerate", id).header("Authorization", authorization))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.error.code").value("MEALPLAN_RESUGGESTION_LIMIT_EXCEEDED"))
+                .andExpect(jsonPath("$.error.message").value("오늘은 금요일 메뉴를 더 바꿀 수 없습니다. 내일 다시 이용해 주세요."))
+                .andExpect(jsonPath("$.error.details.resetsAt").value("2026-11-20T15:00:00Z"));
+        mvc.perform(post("/api/meal-plans/{id}/days/MONDAY/regenerate", id).header("Authorization", authorization))
+                .andExpect(status().isOk());
+    }
+
+    // 다른 사용자의 계획과 확정 계획은 기존 오류로 거부
+    @Test
+    @DisplayName("요일별 요청의 소유권과 확정 상태 오류")
+    void 요일별_요청의_소유권과_확정_상태_오류() throws Exception {
+        long id = 계획_생성();
+        mvc.perform(post("/api/meal-plans/{id}/days/MONDAY/regenerate", id).header("Authorization", 토큰(사용자())))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("MEALPLAN_NOT_FOUND"));
+        mvc.perform(post("/api/meal-plans/{id}/confirm", id).header("Authorization", authorization))
+                .andExpect(status().isOk());
+        mvc.perform(post("/api/meal-plans/{id}/days/MONDAY/regenerate", id).header("Authorization", authorization))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("MEALPLAN_ALREADY_CONFIRMED"));
+    }
+
+    // 요일별 AI 실패도 기존 주간 계획과 이용 횟수를 변경하지 않음
+    @ParameterizedTest
+    @CsvSource({"TIMEOUT,504", "SERVER_ERROR,503", "VALIDATION_FAILED,502"})
+    @DisplayName("요일별 AI 실패의 HTTP 응답과 기존 계획 유지")
+    void 요일별_AI_실패의_HTTP_응답과_기존_계획_유지(Reason reason, int expected) throws Exception {
+        long id = 계획_생성();
+        String before = mvc.perform(get("/api/meal-plans/current").header("Authorization", authorization))
+                .andReturn().getResponse().getContentAsString();
+        doThrow(new AiGenerationException(reason)).when(generation).generateDay(any());
+
+        mvc.perform(post("/api/meal-plans/{id}/days/MONDAY/regenerate", id).header("Authorization", authorization))
+                .andExpect(status().is(expected));
+
+        String after = mvc.perform(get("/api/meal-plans/current").header("Authorization", authorization))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(mapper.readTree(after)).isEqualTo(mapper.readTree(before));
     }
 
     // 실제 HTTP 생성 응답에서 계획 ID 확보

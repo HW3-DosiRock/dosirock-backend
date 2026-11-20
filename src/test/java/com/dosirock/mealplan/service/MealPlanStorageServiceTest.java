@@ -11,7 +11,9 @@ import com.dosirock.inventory.repository.InventoryItemRepository;
 import com.dosirock.mealplan.MealPlanTestData;
 import com.dosirock.mealplan.domain.MealPlanStatus;
 import com.dosirock.mealplan.domain.MealPlanUsageScope;
+import com.dosirock.mealplan.dto.AiMealPlanDayRequest;
 import com.dosirock.mealplan.dto.CreateMealPlanRequest;
+import com.dosirock.mealplan.dto.MealPlanResponse;
 import com.dosirock.mealplan.repository.MealPlanMenuRepository;
 import com.dosirock.mealplan.repository.MealPlanRepository;
 import com.dosirock.user.domain.User;
@@ -22,6 +24,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.invocation.InvocationOnMock;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,12 +38,14 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
+import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
@@ -121,6 +126,10 @@ class MealPlanStorageServiceTest {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
             return MealPlanTestData.regenerated(invocation.getArgument(0));
         }).when(generation).regenerate(any(), any());
+        doAnswer(invocation -> {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+            return MealPlanTestData.regeneratedDay(invocation.getArgument(0));
+        }).when(generation).generateDay(any());
     }
 
     // 생성한 계정만 삭제하고 연결된 계획과 이용 기록 정리
@@ -708,6 +717,375 @@ class MealPlanStorageServiceTest {
         assertThat(changed.remainingWeeklyResuggestionCount()).isEqualTo(1);
         assertThat(changed.remainingDailyCount()).isEqualTo(14);
         assertThat(changed.resetsAt()).isEqualTo(Instant.parse("2026-11-20T15:00:00Z"));
+    }
+
+    // 월~금 각각의 교체에서 선택하지 않은 요일과 추천 조건 및 주간 횟수 유지
+    @ParameterizedTest
+    @EnumSource(value = DayOfWeek.class, names = {"MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"})
+    @DisplayName("요일별 교체의 다른 요일과 식별자 및 조건 유지")
+    void 요일별_교체의_다른_요일과_식별자_및_조건_유지(DayOfWeek dayOfWeek) {
+        var request = new CreateMealPlanRequest(
+                List.of(재료("양파").getId()),
+                List.of(재료("김치").getId()),
+                true
+        );
+        var before = service.create(user.getId(), session, request);
+        Long id = before.plan().mealPlanId();
+        var dayIds = jdbc.queryForList(
+                "SELECT id FROM meal_plan_days WHERE meal_plan_id = ? ORDER BY id",
+                Long.class,
+                id
+        );
+        jdbc.update("UPDATE users SET inventory_version = 3 WHERE id = ?", user.getId());
+
+        var changed = service.regenerateDay(user.getId(), session, id, dayOfWeek);
+
+        assertThat(changed.plan().mealPlanId()).isEqualTo(id);
+        assertThat(changed.plan().priorityIngredientIds()).isEqualTo(request.priorityIngredientIds());
+        assertThat(changed.plan().preferredIngredientIds()).isEqualTo(request.preferredIngredientIds());
+        assertThat(changed.plan().includeSoup()).isTrue();
+        assertThat(changed.remainingDailyCount()).isEqualTo(13);
+        assertThat(changed.remainingWeeklyResuggestionCount()).isEqualTo(2);
+        for (int index = 0; index < 5; index++) {
+            var day = changed.plan().days().get(index);
+            if (day.dayOfWeek() != dayOfWeek) {
+                assertThat(day).isEqualTo(before.plan().days().get(index));
+                continue;
+            }
+            assertThat(day.totalCookMinutes()).isEqualTo(18);
+            assertThat(day.soup().name()).isEqualTo("교체 달걀국");
+            assertThat(day.readySides().get(0).amount()).isEqualByComparingTo("30");
+            assertThat(day.remainingResuggestionCount()).isEqualTo(1);
+            var oldIds = 메뉴_ID(before.plan().days().get(index));
+            assertThat(메뉴_ID(day)).doesNotContainAnyElementsOf(oldIds);
+            assertThat(menuRepository.findAllById(oldIds)).isEmpty();
+        }
+        assertThat(jdbc.queryForList(
+                "SELECT id FROM meal_plan_days WHERE meal_plan_id = ? ORDER BY id",
+                Long.class,
+                id
+        )).isEqualTo(dayIds);
+        assertThat(service.getCurrent(user.getId())).isEqualTo(changed);
+        assertThat(planRepository.findById(id).orElseThrow().getInventoryVersion()).isEqualTo(3);
+        assertThat(userRepository.findById(user.getId()).orElseThrow().getInventoryVersion()).isEqualTo(3);
+        assertThat(inventoryRepository.existsAvailableByUserId(user.getId())).isTrue();
+    }
+
+    // 보유 상태가 AI 처리 중 달라져도 입력 시점 버전과 저장된 추천 조건 유지
+    @Test
+    @DisplayName("요일별 저장의 입력 재고 버전과 추천 조건 유지")
+    void 요일별_저장의_입력_재고_버전과_추천_조건_유지() {
+        var request = new CreateMealPlanRequest(
+                List.of(재료("양파").getId()), List.of(재료("김치").getId()), true);
+        var before = service.create(user.getId(), session, request);
+        Long id = before.plan().mealPlanId();
+        jdbc.update("UPDATE users SET inventory_version = 4 WHERE id = ?", user.getId());
+        var snapshot = storage.prepareDayRegeneration(user.getId(), session, id, DayOfWeek.WEDNESDAY);
+        jdbc.update("UPDATE users SET inventory_version = 7 WHERE id = ?", user.getId());
+        jdbc.update("DELETE FROM inventory_items WHERE user_id = ?", user.getId());
+        var input = new AiMealPlanDayRequest(snapshot.input(), snapshot.previousPlan(), DayOfWeek.WEDNESDAY);
+
+        var changed = storage.saveDayRegeneration(
+                user.getId(),
+                session,
+                id,
+                DayOfWeek.WEDNESDAY,
+                snapshot,
+                MealPlanTestData.regeneratedDay(input)
+        );
+
+        assertThat(changed.hasInventory()).isFalse();
+        assertThat(changed.plan().priorityIngredientIds()).isEqualTo(before.plan().priorityIngredientIds());
+        assertThat(changed.plan().preferredIngredientIds()).isEqualTo(before.plan().preferredIngredientIds());
+        assertThat(changed.plan().includeSoup()).isEqualTo(before.plan().includeSoup());
+        assertThat(planRepository.findById(id).orElseThrow().getInventoryVersion()).isEqualTo(4);
+        assertThat(userRepository.findById(user.getId()).orElseThrow().getInventoryVersion()).isEqualTo(7);
+    }
+
+    // 같은 요일 2회 제한은 다른 요일 및 주간 계획 다시 제안과 독립
+    @Test
+    @DisplayName("요일별 횟수 제한과 주간 계획 횟수의 독립 유지")
+    void 요일별_횟수_제한과_주간_계획_횟수의_독립_유지() {
+        Long id = service.create(user.getId(), session, 요청()).plan().mealPlanId();
+        service.regenerateDay(user.getId(), session, id, DayOfWeek.MONDAY);
+        var second = service.regenerateDay(user.getId(), session, id, DayOfWeek.MONDAY);
+        assertThat(second.plan().days().get(0).remainingResuggestionCount()).isZero();
+        var exception = assertThrows(BusinessException.class,
+                () -> service.regenerateDay(user.getId(), session, id, DayOfWeek.MONDAY));
+        assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.MEALPLAN_RESUGGESTION_LIMIT_EXCEEDED);
+        assertThat(exception.getMessage()).isEqualTo("오늘은 월요일 메뉴를 더 바꿀 수 없습니다. 내일 다시 이용해 주세요.");
+        var tuesday = service.regenerateDay(user.getId(), session, id, DayOfWeek.TUESDAY);
+        assertThat(tuesday.remainingDailyCount()).isEqualTo(11);
+        assertThat(tuesday.remainingWeeklyResuggestionCount()).isEqualTo(2);
+        assertThat(tuesday.plan().days().get(1).remainingResuggestionCount()).isEqualTo(1);
+        assertThat(tuesday.plan().days().get(0)).isEqualTo(second.plan().days().get(0));
+    }
+
+    // 저장 직전의 세션과 주, 계획 상태 및 해당 요일과 전체 한도 재확인
+    @ParameterizedTest
+    @ValueSource(strings = {"session", "expired", "confirmed", "week", "day", "total"})
+    @DisplayName("요일별 AI 처리 중 상태 변경의 저장 거부")
+    void 요일별_AI_처리_중_상태_변경의_저장_거부(String fault) {
+        Long id = service.create(user.getId(), session, 요청()).plan().mealPlanId();
+        var snapshot = storage.prepareDayRegeneration(user.getId(), session, id, DayOfWeek.WEDNESDAY);
+        ErrorCode expected;
+        switch (fault) {
+            case "session" -> {
+                jdbc.update("DELETE FROM refresh_tokens WHERE user_id = ?", user.getId());
+                expected = ErrorCode.AUTH_ACCESS_TOKEN_INVALID;
+            }
+            case "expired" -> {
+                jdbc.update(
+                        "UPDATE refresh_tokens SET expires_at = ? WHERE user_id = ?",
+                        java.sql.Timestamp.from(NOW),
+                        user.getId()
+                );
+                expected = ErrorCode.AUTH_ACCESS_TOKEN_INVALID;
+            }
+            case "confirmed" -> {
+                service.confirm(user.getId(), session, id);
+                expected = ErrorCode.MEALPLAN_ALREADY_CONFIRMED;
+            }
+            case "week" -> {
+                now.set(Instant.parse("2026-11-20T15:00:00Z"));
+                expected = ErrorCode.MEALPLAN_WEEK_CHANGED;
+            }
+            case "day" -> {
+                new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+                    var locked = userRepository.findByIdForUpdate(user.getId()).orElseThrow();
+                    usage.increaseResuggestion(
+                            locked,
+                            LocalDate.of(2026, 11, 20),
+                            MealPlanUsageScope.DAY_RESUGGESTION_WEDNESDAY
+                    );
+                    usage.increaseResuggestion(
+                            locked,
+                            LocalDate.of(2026, 11, 20),
+                            MealPlanUsageScope.DAY_RESUGGESTION_WEDNESDAY
+                    );
+                });
+                expected = ErrorCode.MEALPLAN_RESUGGESTION_LIMIT_EXCEEDED;
+            }
+            default -> {
+                한도_사용(14);
+                expected = ErrorCode.MEALPLAN_DAILY_LIMIT_EXCEEDED;
+            }
+        }
+        var before = service.getCurrent(user.getId());
+        var input = new AiMealPlanDayRequest(snapshot.input(), snapshot.previousPlan(), DayOfWeek.WEDNESDAY);
+        var exception = assertThrows(BusinessException.class,
+                () -> storage.saveDayRegeneration(
+                        user.getId(),
+                        session,
+                        id,
+                        DayOfWeek.WEDNESDAY,
+                        snapshot,
+                        MealPlanTestData.regeneratedDay(input)
+                ));
+        assertThat(exception.getErrorCode()).isEqualTo(expected);
+        assertThat(service.getCurrent(user.getId())).isEqualTo(before);
+    }
+
+    // 주말과 요일 누락은 AI 호출 전에 필드별 오류로 거부
+    @ParameterizedTest
+    @EnumSource(value = DayOfWeek.class, names = {"SATURDAY", "SUNDAY"})
+    @DisplayName("요일별 입력의 주말 거부와 필드 안내")
+    void 요일별_입력의_주말_거부와_필드_안내(DayOfWeek dayOfWeek) {
+        var exception = assertThrows(BusinessException.class,
+                () -> service.regenerateDay(user.getId(), session, 1L, dayOfWeek));
+        assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.VALIDATION_ERROR);
+        assertThat(exception.getDetails()).isEqualTo(Map.of("dayOfWeek", "월요일부터 금요일까지 선택해 주세요."));
+        verifyNoInteractions(generation);
+    }
+
+    // 요일 누락이 주간 계획 전체 교체나 횟수 증가로 이어지지 않는지 확인
+    @Test
+    @DisplayName("요일별 저장의 요일 누락 거부와 기존 구성 유지")
+    void 요일별_저장의_요일_누락_거부와_기존_구성_유지() {
+        var before = service.create(user.getId(), session, 요청());
+        Long id = before.plan().mealPlanId();
+        var snapshot = storage.prepareDayRegeneration(user.getId(), session, id, DayOfWeek.WEDNESDAY);
+        var input = new AiMealPlanDayRequest(snapshot.input(), snapshot.previousPlan(), DayOfWeek.WEDNESDAY);
+
+        var exception = assertThrows(BusinessException.class, () -> storage.saveDayRegeneration(
+                user.getId(),
+                session,
+                id,
+                null,
+                snapshot,
+                MealPlanTestData.regeneratedDay(input)
+        ));
+
+        assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.VALIDATION_ERROR);
+        assertThat(exception.getDetails()).isEqualTo(Map.of("dayOfWeek", "월요일부터 금요일까지 선택해 주세요."));
+        assertThat(service.getCurrent(user.getId())).isEqualTo(before);
+    }
+
+    // 부적합한 상태의 요일별 요청은 유료 호출 전에 거부하고 기존 구성 유지
+    @ParameterizedTest
+    @ValueSource(strings = {"empty", "confirmed", "day", "total", "week"})
+    @DisplayName("요일별 사전 조건 오류의 AI 호출 방지")
+    void 요일별_사전_조건_오류의_AI_호출_방지(String fault) {
+        Long id = service.create(user.getId(), session, 요청()).plan().mealPlanId();
+        ErrorCode expected;
+        switch (fault) {
+            case "empty" -> {
+                jdbc.update("DELETE FROM inventory_items WHERE user_id = ?", user.getId());
+                expected = ErrorCode.MEALPLAN_INVENTORY_EMPTY;
+            }
+            case "confirmed" -> {
+                service.confirm(user.getId(), session, id);
+                expected = ErrorCode.MEALPLAN_ALREADY_CONFIRMED;
+            }
+            case "day" -> {
+                new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+                    var locked = userRepository.findByIdForUpdate(user.getId()).orElseThrow();
+                    usage.increaseResuggestion(
+                            locked,
+                            LocalDate.of(2026, 11, 20),
+                            MealPlanUsageScope.DAY_RESUGGESTION_WEDNESDAY
+                    );
+                    usage.increaseResuggestion(
+                            locked,
+                            LocalDate.of(2026, 11, 20),
+                            MealPlanUsageScope.DAY_RESUGGESTION_WEDNESDAY
+                    );
+                });
+                expected = ErrorCode.MEALPLAN_RESUGGESTION_LIMIT_EXCEEDED;
+            }
+            case "total" -> {
+                한도_사용(14);
+                expected = ErrorCode.MEALPLAN_DAILY_LIMIT_EXCEEDED;
+            }
+            default -> {
+                now.set(Instant.parse("2026-11-20T15:00:00Z"));
+                expected = ErrorCode.MEALPLAN_WEEK_CHANGED;
+            }
+        }
+        var before = service.getCurrent(user.getId());
+        var exception = assertThrows(BusinessException.class,
+                () -> service.regenerateDay(user.getId(), session, id, DayOfWeek.WEDNESDAY));
+        assertThat(exception.getErrorCode()).isEqualTo(expected);
+        assertThat(service.getCurrent(user.getId())).isEqualTo(before);
+        verify(generation, never()).generateDay(any());
+    }
+
+    // 다른 요일 요청도 같은 이전 주간 구성을 바탕으로 시작했다면 하나만 반영
+    @Test
+    @DisplayName("서로 다른 요일의 동시 저장 중 한 건 반영")
+    void 서로_다른_요일의_동시_저장_중_한_건_반영() throws Exception {
+        Long id = service.create(user.getId(), session, 요청()).plan().mealPlanId();
+        var snapshot = storage.prepareDayRegeneration(user.getId(), session, id, DayOfWeek.MONDAY);
+        CyclicBarrier barrier = new CyclicBarrier(2);
+        doAnswer(invocation -> {
+            barrier.await(5, TimeUnit.SECONDS);
+            return 사용자_행_락_원본_조회(invocation);
+        }).when(userRepository).findByIdForUpdate(user.getId());
+        var executor = Executors.newFixedThreadPool(2);
+        try {
+            var first = executor.submit(() -> 요일별_저장_결과(id, DayOfWeek.MONDAY, snapshot));
+            var second = executor.submit(() -> 요일별_저장_결과(id, DayOfWeek.TUESDAY, snapshot));
+            assertThat(Arrays.asList(first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(null, ErrorCode.MEALPLAN_CONCURRENTLY_MODIFIED);
+        } finally {
+            executor.shutdownNow();
+        }
+        var found = service.getCurrent(user.getId());
+        assertThat(found.remainingDailyCount()).isEqualTo(13);
+        assertThat(found.remainingWeeklyResuggestionCount()).isEqualTo(2);
+        assertThat(found.plan().days().get(0).remainingResuggestionCount()
+                + found.plan().days().get(1).remainingResuggestionCount()).isEqualTo(3);
+    }
+
+    // SQL 반영 이후 실패도 선택한 요일의 기존 메뉴 ID와 두 횟수 모두 복구
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1})
+    @DisplayName("요일별 저장 실패의 원본 메뉴와 조건 및 횟수 복구")
+    void 요일별_저장_실패의_원본_메뉴와_조건_및_횟수_복구(int used) {
+        Long id = service.create(user.getId(), session, 요청()).plan().mealPlanId();
+        if (used > 0) {
+            service.regenerateDay(user.getId(), session, id, DayOfWeek.WEDNESDAY);
+        }
+        var before = service.getCurrent(user.getId());
+        var snapshot = storage.prepareDayRegeneration(user.getId(), session, id, DayOfWeek.WEDNESDAY);
+        var input = new AiMealPlanDayRequest(snapshot.input(), snapshot.previousPlan(), DayOfWeek.WEDNESDAY);
+        doAnswer(invocation -> {
+            int count = jdbc.queryForObject(
+                    "SELECT COALESCE(SUM(success_count), 0) FROM meal_plan_usage_counts WHERE user_id = ? AND scope = 'DAY_RESUGGESTION_WEDNESDAY'",
+                    Integer.class,
+                    user.getId()
+            );
+            if (count > used) {
+                entityManager.flush();
+                assertThat(menuRepository.findAllById(메뉴_ID(before.plan().days().get(2)))).isEmpty();
+                throw new IllegalStateException("요일별 교체 후 실패");
+            }
+            return mockingDetails(menuRepository).getMockCreationSettings().getDefaultAnswer().answer(invocation);
+        }).when(menuRepository).findAllWithIngredientsByMealPlanId(any());
+
+        assertThrows(IllegalStateException.class,
+                () -> storage.saveDayRegeneration(
+                        user.getId(),
+                        session,
+                        id,
+                        DayOfWeek.WEDNESDAY,
+                        snapshot,
+                        MealPlanTestData.regeneratedDay(input)
+                ));
+        assertThat(service.getCurrent(user.getId())).isEqualTo(before);
+    }
+
+    // 날짜가 바뀐 뒤 성공하면 저장 날짜의 전체 제안과 요일별 횟수만 사용
+    @Test
+    @DisplayName("요일별 저장의 한국 자정 이후 새 날짜 집계")
+    void 요일별_저장의_한국_자정_이후_새_날짜_집계() {
+        now.set(Instant.parse("2026-11-19T14:59:00Z"));
+        Long id = service.create(user.getId(), session, 요청()).plan().mealPlanId();
+        var snapshot = storage.prepareDayRegeneration(user.getId(), session, id, DayOfWeek.WEDNESDAY);
+        now.set(Instant.parse("2026-11-19T15:00:00Z"));
+        var input = new AiMealPlanDayRequest(snapshot.input(), snapshot.previousPlan(), DayOfWeek.WEDNESDAY);
+        var changed = storage.saveDayRegeneration(user.getId(),
+                session,
+                id,
+                DayOfWeek.WEDNESDAY,
+                snapshot,
+                MealPlanTestData.regeneratedDay(input)
+        );
+        assertThat(changed.remainingDailyCount()).isEqualTo(14);
+        assertThat(changed.remainingWeeklyResuggestionCount()).isEqualTo(2);
+        assertThat(changed.plan().days().get(2).remainingResuggestionCount()).isEqualTo(1);
+        assertThat(changed.resetsAt()).isEqualTo(Instant.parse("2026-11-20T15:00:00Z"));
+    }
+
+    // 테스트의 동시 저장 예외를 공개 오류 코드로 수집
+    private ErrorCode 요일별_저장_결과(
+            Long id,
+            DayOfWeek dayOfWeek,
+            MealPlanStorageService.RegenerationSnapshot snapshot
+    ) {
+        try {
+            var input = new AiMealPlanDayRequest(snapshot.input(), snapshot.previousPlan(), dayOfWeek);
+            storage.saveDayRegeneration(
+                    user.getId(),
+                    session,
+                    id,
+                    dayOfWeek,
+                    snapshot,
+                    MealPlanTestData.regeneratedDay(input)
+            );
+            return null;
+        } catch (BusinessException exception) {
+            return exception.getErrorCode();
+        }
+    }
+
+    // 국과 요리의 기존 메뉴 ID를 비교와 삭제 확인에 사용
+    private List<Long> 메뉴_ID(MealPlanResponse.DayPlan day) {
+        List<Long> ids = new ArrayList<>(day.dishes().stream().map(MealPlanResponse.Menu::menuId).toList());
+        if (day.soup() != null) {
+            ids.add(day.soup().menuId());
+        }
+        return ids;
     }
 
     // 실제 Spring Data 프록시의 행 락 조회로 위임

@@ -26,6 +26,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -97,17 +98,26 @@ public class MealPlanStorageService {
 
         // AI 호출 전에 추천 조건의 미등록 재료와 중복 선택 거부
         Map<Long, Ingredient> ingredients = ingredients();
-        selected(request.priorityIngredientIds(), ingredients, "priorityIngredientIds");
-        selected(request.preferredIngredientIds(), ingredients, "preferredIngredientIds");
-
-        return new GenerationSnapshot(generationInput(userId, week, request, ingredients), user.getInventoryVersion());
+        var priority = selected(request.priorityIngredientIds(), ingredients, "priorityIngredientIds");
+        var preferred = selected(request.preferredIngredientIds(), ingredients, "preferredIngredientIds");
+        var input = generationInput(
+                userId,
+                week,
+                priority,
+                preferred,
+                request.includeSoup(),
+                ingredients
+        );
+        return new GenerationSnapshot(input, user.getInventoryVersion());
     }
 
     // 최초 생성과 다시 제안에 공통인 재고와 허용 재료 및 추천 조건 구성
     private AiMealPlanRequest generationInput(
             Long userId,
             LocalDate week,
-            CreateMealPlanRequest request,
+            Set<Ingredient> priority,
+            Set<Ingredient> preferred,
+            boolean includeSoup,
             Map<Long, Ingredient> ingredients
     ) {
         // 수량 재료의 quantity와 기본 재료의 present를 구분한 보유 상태 전달
@@ -138,9 +148,9 @@ public class MealPlanStorageService {
                 1,
                 allowed,
                 owned,
-                List.copyOf(request.priorityIngredientIds()),
-                List.copyOf(request.preferredIngredientIds()),
-                request.includeSoup()
+                priority.stream().map(Ingredient::getId).toList(),
+                preferred.stream().map(Ingredient::getId).toList(),
+                includeSoup
         );
     }
 
@@ -156,16 +166,20 @@ public class MealPlanStorageService {
         var user = userService.lockCurrentSessionUser(userId, sessionId);
         LocalDate today = today();
         MealPlan plan = regenerationPlan(userId, mealPlanId, today);
-        usageService.ensureResuggestionAvailable(userId, today, MealPlanUsageScope.WEEKLY_RESUGGESTION);
-        if (!inventoryItemRepository.existsAvailableByUserId(userId)) {
-            throw new BusinessException(ErrorCode.MEALPLAN_INVENTORY_EMPTY);
-        }
+        ensureRegenerationAvailable(userId, today, MealPlanUsageScope.WEEKLY_RESUGGESTION);
 
         // 변경한 조건은 새 결과에 적용, 기존 구성이 해당 조건을 만족할 필요 없음
         Map<Long, Ingredient> ingredients = ingredients();
-        selected(request.priorityIngredientIds(), ingredients, "priorityIngredientIds");
-        selected(request.preferredIngredientIds(), ingredients, "preferredIngredientIds");
-        var input = generationInput(userId, plan.getWeekStartDate(), request, ingredients);
+        var priority = selected(request.priorityIngredientIds(), ingredients, "priorityIngredientIds");
+        var preferred = selected(request.preferredIngredientIds(), ingredients, "preferredIngredientIds");
+        var input = generationInput(
+                userId,
+                plan.getWeekStartDate(),
+                priority,
+                preferred,
+                request.includeSoup(),
+                ingredients
+        );
         var stored = planResponse(plan, usageService.findUsages(userId, today));
         // AI 처리 중 변경 여부를 확인하기 위한 기존 메뉴 ID와 입력 시점의 계획 및 재고 버전 보관
         return new RegenerationSnapshot(
@@ -174,6 +188,60 @@ public class MealPlanStorageService {
                 aiResponse(stored),
                 menuIds(stored)
         );
+    }
+
+    // 저장된 추천 조건과 기존 주간 계획으로 요일별 계획 다시 제안 입력 확보
+    @Transactional
+    public RegenerationSnapshot prepareDayRegeneration(
+            Long userId,
+            UUID sessionId,
+            Long mealPlanId,
+            DayOfWeek dayOfWeek
+    ) {
+        MealPlanUsageScope scope = dayScope(dayOfWeek);
+        // 같은 사용자의 변경을 순서대로 처리하고 대기 중 종료된 세션 재확인
+        var user = userService.lockCurrentSessionUser(userId, sessionId);
+        LocalDate today = today();
+        MealPlan plan = regenerationPlan(userId, mealPlanId, today);
+        ensureRegenerationAvailable(userId, today, scope);
+
+        // 요청 조건을 새로 받지 않고 계획에 저장된 재료 선택과 국물 포함 여부 사용
+        var input = generationInput(
+                userId,
+                plan.getWeekStartDate(),
+                plan.getPriorityIngredients(),
+                plan.getPreferredIngredients(),
+                plan.isIncludeSoup(),
+                ingredients()
+        );
+        var stored = planResponse(plan, usageService.findUsages(userId, today));
+        // 다른 요일의 변경도 감지하도록 전체 메뉴 ID와 입력 시점 재고 버전 보관
+        return new RegenerationSnapshot(
+                input,
+                user.getInventoryVersion(),
+                aiResponse(stored),
+                menuIds(stored)
+        );
+    }
+
+    // AI 호출 전에 전체 제안과 해당 기능 한도 및 보유 재료 확인
+    private void ensureRegenerationAvailable(Long userId, LocalDate today, MealPlanUsageScope scope) {
+        usageService.ensureResuggestionAvailable(userId, today, scope);
+        if (!inventoryItemRepository.existsAvailableByUserId(userId)) {
+            throw new BusinessException(ErrorCode.MEALPLAN_INVENTORY_EMPTY);
+        }
+    }
+
+    // 변환에 성공한 주말도 경로 필드 오류로 거부하고 평일 집계 구분 반환
+    private MealPlanUsageScope dayScope(DayOfWeek dayOfWeek) {
+        if (dayOfWeek == null || dayOfWeek.getValue() > 5) {
+            throw new BusinessException(
+                    ErrorCode.VALIDATION_ERROR,
+                    "다시 제안할 요일을 확인해 주세요.",
+                    Map.of("dayOfWeek", "월요일부터 금요일까지 선택해 주세요.")
+            );
+        }
+        return MealPlanUsageScope.fromDayOfWeek(dayOfWeek);
     }
 
     // AI 처리 후 현재 상태를 재확인하고 전체 구성과 이용 횟수를 함께 교체
@@ -185,6 +253,49 @@ public class MealPlanStorageService {
             RegenerationSnapshot snapshot,
             AiMealPlanResponse result
     ) {
+        return saveRegeneration(
+                userId,
+                sessionId,
+                mealPlanId,
+                snapshot,
+                result,
+                null
+        );
+    }
+
+    // 합쳐진 주간 응답에서 선택한 요일만 저장하고 해당 요일 횟수 집계
+    @Transactional
+    public CurrentMealPlanResponse saveDayRegeneration(
+            Long userId,
+            UUID sessionId,
+            Long mealPlanId,
+            DayOfWeek dayOfWeek,
+            RegenerationSnapshot snapshot,
+            AiMealPlanResponse result
+    ) {
+        // 요일 누락이 주간 계획 전체 교체로 해석되지 않도록 먼저 검증
+        dayScope(dayOfWeek);
+        return saveRegeneration(
+                userId,
+                sessionId,
+                mealPlanId,
+                snapshot,
+                result,
+                dayOfWeek
+        );
+    }
+
+    // 주간 계획과 요일별 계획 교체의 상태 재확인, 저장 및 횟수 처리 공유
+    private CurrentMealPlanResponse saveRegeneration(
+            Long userId,
+            UUID sessionId,
+            Long mealPlanId,
+            RegenerationSnapshot snapshot,
+            AiMealPlanResponse result,
+            DayOfWeek dayOfWeek
+    ) {
+        MealPlanUsageScope scope = dayOfWeek == null
+                ? MealPlanUsageScope.WEEKLY_RESUGGESTION : dayScope(dayOfWeek);
         // AI 호출 중 세션 종료와 대상 주 전환 및 계획 확정을 먼저 확인
         var user = userService.lockCurrentSessionUser(userId, sessionId);
         LocalDate today = today();
@@ -193,18 +304,27 @@ public class MealPlanStorageService {
         if (!menuIds(planResponse(plan, usages)).equals(snapshot.menuIds())) {
             throw new BusinessException(ErrorCode.MEALPLAN_CONCURRENTLY_MODIFIED);
         }
-        usageService.ensureResuggestionAvailable(userId, today, MealPlanUsageScope.WEEKLY_RESUGGESTION);
+        usageService.ensureResuggestionAvailable(userId, today, scope);
 
         // 입력 시점의 조건과 재고 버전 반영, 요일과 계획 식별자는 유지
         Map<Long, Ingredient> ingredients = ingredients();
         var input = snapshot.input();
+        var priority = dayOfWeek == null
+                ? selected(input.priorityIngredientIds(), ingredients, "priorityIngredientIds")
+                : plan.getPriorityIngredients();
+        var preferred = dayOfWeek == null
+                ? selected(input.preferredIngredientIds(), ingredients, "preferredIngredientIds")
+                : plan.getPreferredIngredients();
         plan.updateGenerationConditions(
                 input.includeSoup(),
                 snapshot.inventoryVersion(),
-                selected(input.priorityIngredientIds(), ingredients, "priorityIngredientIds"),
-                selected(input.preferredIngredientIds(), ingredients, "preferredIngredientIds")
+                priority,
+                preferred
         );
-        var days = mealPlanDayRepository.findAllWithMenusByMealPlanId(plan.getId());
+        // AI 응답은 5일이어도 요일별 요청은 대상 하루만 교체, 다른 4일의 메뉴 ID 유지
+        var days = mealPlanDayRepository.findAllWithMenusByMealPlanId(plan.getId()).stream()
+                .filter(day -> dayOfWeek == null || day.getWeekday() == dayOfWeek)
+                .toList();
         for (MealPlanDay day : days) {
             var source = result.days().get(day.getWeekday().getValue() - 1);
             day.replaceContents(source.type(), amounts(source.readySides(), ingredients));
@@ -214,9 +334,9 @@ public class MealPlanStorageService {
         for (MealPlanDay day : days) {
             addMenus(day, result.days().get(day.getWeekday().getValue() - 1), ingredients);
         }
-        // 계획 교체와 전체 제안 및 주간 계획 다시 제안 횟수를 함께 반영하고 실패 시 모두 복구
+        // 계획 교체와 전체 제안 및 해당 기능 횟수를 함께 반영하고 실패 시 모두 복구
         mealPlanRepository.flush();
-        usageService.increaseResuggestion(user, today, MealPlanUsageScope.WEEKLY_RESUGGESTION);
+        usageService.increaseResuggestion(user, today, scope);
         return response(userId, today, plan);
     }
 

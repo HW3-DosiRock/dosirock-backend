@@ -27,6 +27,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.DayOfWeek;
+
 // 주간 계획의 생성과 조회, 다시 제안 및 확정 API
 @RestController
 @RequiredArgsConstructor
@@ -35,7 +37,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping(value = "/api/meal-plans", produces = MediaType.APPLICATION_JSON_VALUE)
 public class MealPlanController {
 
-    // 생성과 조회, 다시 제안 및 확정의 비즈니스 흐름 연결
+    // 주간 계획의 생성과 조회, 다시 제안 및 확정 처리
     private final MealPlanService mealPlanService;
 
     // 이번 주 계획 조회: GET /api/meal-plans/current
@@ -353,6 +355,152 @@ public class MealPlanController {
             @Valid @RequestBody CreateMealPlanRequest request
     ) {
         return CommonResponse.success(mealPlanService.regenerate(user.userId(), user.sessionId(), mealPlanId, request));
+    }
+
+    // 요일별 계획 다시 제안: POST /api/meal-plans/{mealPlanId}/days/{dayOfWeek}/regenerate
+    @Operation(summary = "요일별 계획 다시 제안", description = """
+            - 저장된 추천 조건을 유지하고, 선택한 요일의 확정 전 계획 교체 (다른 요일 영향 X)
+            - 전체 제안 하루 15회와 해당 요일 다시 제안 하루 2회 제한, 성공 시 각각 1회 사용
+            - AI 생성 제한 180초, 앱의 해당 요청 대기는 200초로 설정
+            """)
+    @ApiResponse(
+            responseCode = "200",
+            description = "선택한 요일을 교체한 주간 계획과 남은 일일 이용 정보",
+            useReturnTypeSchema = true,
+            content = @Content(examples = @ExampleObject(value = """
+                    {"success":true,"data":{"hasInventory":true,"status":"DRAFT","weekStartDate":"2026-11-23","defaultSelectedDate":"2026-11-23","plan":{"mealPlanId":1,"priorityIngredientIds":[1],"preferredIngredientIds":[],"includeSoup":false,"days":[{"dayOfWeek":"MONDAY","date":"2026-11-23","type":"ONE","totalCookMinutes":15,"soup":null,"dishes":[{"menuId":6,"name":"양파달걀비빔밥","cookMinutes":15,"ingredients":[{"ingredientId":1,"name":"양파","amount":50,"unit":"g"},{"ingredientId":39,"name":"달걀","amount":1,"unit":"개"},{"ingredientId":57,"name":"간장","amount":5,"unit":"ml"}]}],"readySides":[],"remainingResuggestionCount":1},{"dayOfWeek":"TUESDAY","date":"2026-11-24","type":"ONE","totalCookMinutes":15,"soup":null,"dishes":[{"menuId":2,"name":"달걀덮밥","cookMinutes":15,"ingredients":[{"ingredientId":1,"name":"양파","amount":50,"unit":"g"},{"ingredientId":39,"name":"달걀","amount":1,"unit":"개"},{"ingredientId":57,"name":"간장","amount":5,"unit":"ml"}]}],"readySides":[],"remainingResuggestionCount":2},{"dayOfWeek":"WEDNESDAY","date":"2026-11-25","type":"ONE","totalCookMinutes":15,"soup":null,"dishes":[{"menuId":3,"name":"양파덮밥","cookMinutes":15,"ingredients":[{"ingredientId":1,"name":"양파","amount":50,"unit":"g"},{"ingredientId":39,"name":"달걀","amount":1,"unit":"개"},{"ingredientId":57,"name":"간장","amount":5,"unit":"ml"}]}],"readySides":[],"remainingResuggestionCount":2},{"dayOfWeek":"THURSDAY","date":"2026-11-26","type":"ONE","totalCookMinutes":15,"soup":null,"dishes":[{"menuId":4,"name":"김치볶음밥","cookMinutes":15,"ingredients":[{"ingredientId":42,"name":"김치","amount":80,"unit":"g"},{"ingredientId":39,"name":"달걀","amount":1,"unit":"개"}]}],"readySides":[],"remainingResuggestionCount":2},{"dayOfWeek":"FRIDAY","date":"2026-11-27","type":"ONE","totalCookMinutes":15,"soup":null,"dishes":[{"menuId":5,"name":"김치비빔밥","cookMinutes":15,"ingredients":[{"ingredientId":42,"name":"김치","amount":80,"unit":"g"},{"ingredientId":39,"name":"달걀","amount":1,"unit":"개"}]}],"readySides":[],"remainingResuggestionCount":2}]},"remainingDailyCount":13,"remainingWeeklyResuggestionCount":2,"resetsAt":"2026-11-23T15:00:00Z"},"error":null}
+                    """))
+    )
+    @ApiResponse(
+            responseCode = "400",
+            description = "입력 검증 또는 요청 형식 오류",
+            content = @Content(
+                    schema = @Schema(implementation = CommonResponse.class),
+                    examples = {
+                        @ExampleObject(name = "VALIDATION_ERROR", value = """
+                            {"success":false,"data":null,"error":{"code":"VALIDATION_ERROR","message":"다시 제안할 요일을 확인해 주세요.","details":{"dayOfWeek":"월요일부터 금요일까지 선택해 주세요."}}}
+                            """),
+                        @ExampleObject(name = "REQUEST_INVALID_FORMAT", value = """
+                            {"success":false,"data":null,"error":{"code":"REQUEST_INVALID_FORMAT","message":"요청 형식이 올바르지 않습니다.","details":null}}
+                            """)
+                    }
+            )
+    )
+    @ApiResponse(
+            responseCode = "401",
+            description = "AUTH_ACCESS_TOKEN_INVALID",
+            headers = @Header(name = "WWW-Authenticate", schema = @Schema(type = "string")),
+            content = @Content(
+                    schema = @Schema(implementation = CommonResponse.class),
+                    examples = @ExampleObject(name = "AUTH_ACCESS_TOKEN_INVALID", value = """
+                            {"success":false,"data":null,"error":{"code":"AUTH_ACCESS_TOKEN_INVALID","message":"인증이 필요합니다. 다시 로그인해 주세요.","details":null}}
+                            """)
+            )
+    )
+    @ApiResponse(
+            responseCode = "404",
+            description = "MEALPLAN_NOT_FOUND",
+            content = @Content(
+                    schema = @Schema(implementation = CommonResponse.class),
+                    examples = @ExampleObject(name = "MEALPLAN_NOT_FOUND", value = """
+                            {"success":false,"data":null,"error":{"code":"MEALPLAN_NOT_FOUND","message":"주간 계획을 찾을 수 없습니다.","details":null}}
+                            """)
+            )
+    )
+    @ApiResponse(
+            responseCode = "409",
+            description = "계획 확정 또는 동시 변경, 생성 진행 중, 재료 부재와 대상 주 변경",
+            content = @Content(
+                    schema = @Schema(implementation = CommonResponse.class),
+                    examples = {
+                        @ExampleObject(name = "MEALPLAN_CONCURRENTLY_MODIFIED", value = """
+                            {"success":false,"data":null,"error":{"code":"MEALPLAN_CONCURRENTLY_MODIFIED","message":"주간 계획이 변경됐습니다. 계획을 다시 조회해 주세요.","details":null}}
+                            """),
+                        @ExampleObject(name = "MEALPLAN_ALREADY_CONFIRMED", value = """
+                            {"success":false,"data":null,"error":{"code":"MEALPLAN_ALREADY_CONFIRMED","message":"확정한 주간 계획은 변경할 수 없습니다.","details":null}}
+                            """),
+                        @ExampleObject(name = "MEALPLAN_GENERATION_IN_PROGRESS", value = """
+                            {"success":false,"data":null,"error":{"code":"MEALPLAN_GENERATION_IN_PROGRESS","message":"주간 계획을 생성하고 있습니다. 잠시 기다려 주세요.","details":null}}
+                            """),
+                        @ExampleObject(name = "MEALPLAN_INVENTORY_EMPTY", value = """
+                            {"success":false,"data":null,"error":{"code":"MEALPLAN_INVENTORY_EMPTY","message":"냉장고에 재료를 등록한 후 다시 시도해 주세요.","details":null}}
+                            """),
+                        @ExampleObject(name = "MEALPLAN_WEEK_CHANGED", value = """
+                            {"success":false,"data":null,"error":{"code":"MEALPLAN_WEEK_CHANGED","message":"계획 대상 주가 변경됐습니다. 다시 시도해 주세요.","details":null}}
+                            """)
+                    }
+            )
+    )
+    @ApiResponse(
+            responseCode = "429",
+            description = "MEALPLAN_DAILY_LIMIT_EXCEEDED, MEALPLAN_RESUGGESTION_LIMIT_EXCEEDED",
+            content = @Content(
+                    schema = @Schema(implementation = CommonResponse.class),
+                    examples = {
+                        @ExampleObject(name = "MEALPLAN_DAILY_LIMIT_EXCEEDED", value = """
+                            {"success":false,"data":null,"error":{"code":"MEALPLAN_DAILY_LIMIT_EXCEEDED","message":"오늘의 총 제안 횟수를 모두 사용했습니다. 내일 다시 이용해 주세요.","details":{"resetsAt":"2026-11-23T15:00:00Z"}}}
+                            """),
+                        @ExampleObject(name = "MEALPLAN_RESUGGESTION_LIMIT_EXCEEDED", value = """
+                            {"success":false,"data":null,"error":{"code":"MEALPLAN_RESUGGESTION_LIMIT_EXCEEDED","message":"오늘은 월요일 메뉴를 더 바꿀 수 없습니다. 내일 다시 이용해 주세요.","details":{"resetsAt":"2026-11-23T15:00:00Z"}}}
+                            """)
+                    }
+            )
+    )
+    @ApiResponse(
+            responseCode = "500",
+            description = "INTERNAL_SERVER_ERROR",
+            content = @Content(
+                    schema = @Schema(implementation = CommonResponse.class),
+                    examples = @ExampleObject(name = "INTERNAL_SERVER_ERROR", value = """
+                            {"success":false,"data":null,"error":{"code":"INTERNAL_SERVER_ERROR","message":"서버 오류가 발생했습니다.","details":null}}
+                            """)
+            )
+    )
+    @ApiResponse(
+            responseCode = "502",
+            description = "MEALPLAN_GENERATION_FAILED",
+            content = @Content(
+                    schema = @Schema(implementation = CommonResponse.class),
+                    examples = @ExampleObject(name = "MEALPLAN_GENERATION_FAILED", value = """
+                            {"success":false,"data":null,"error":{"code":"MEALPLAN_GENERATION_FAILED","message":"제안을 완성하지 못했습니다. 다시 시도해 주세요.","details":null}}
+                            """)
+            )
+    )
+    @ApiResponse(
+            responseCode = "503",
+            description = "MEALPLAN_GENERATION_UNAVAILABLE",
+            content = @Content(
+                    schema = @Schema(implementation = CommonResponse.class),
+                    examples = @ExampleObject(name = "MEALPLAN_GENERATION_UNAVAILABLE", value = """
+                            {"success":false,"data":null,"error":{"code":"MEALPLAN_GENERATION_UNAVAILABLE","message":"일시적으로 제안을 생성할 수 없습니다. 잠시 후 다시 시도해 주세요.","details":null}}
+                            """)
+            )
+    )
+    @ApiResponse(
+            responseCode = "504",
+            description = "MEALPLAN_GENERATION_TIMEOUT",
+            content = @Content(
+                    schema = @Schema(implementation = CommonResponse.class),
+                    examples = @ExampleObject(name = "MEALPLAN_GENERATION_TIMEOUT", value = """
+                            {"success":false,"data":null,"error":{"code":"MEALPLAN_GENERATION_TIMEOUT","message":"생성 시간이 초과됐습니다. 다시 시도해 주세요.","details":null}}
+                            """)
+            )
+    )
+    @PostMapping("/{mealPlanId}/days/{dayOfWeek}/regenerate")
+    public CommonResponse<CurrentMealPlanResponse> regenerateDayMealPlan(
+            @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser user,
+            @Parameter(description = "주간 계획 ID", example = "1") @PathVariable Long mealPlanId,
+            @Parameter(description = "다시 제안할 요일", example = "MONDAY", schema = @Schema(
+                    allowableValues = {"MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"}
+            ))
+            @PathVariable DayOfWeek dayOfWeek
+    ) {
+        return CommonResponse.success(mealPlanService.regenerateDay(
+                user.userId(),
+                user.sessionId(),
+                mealPlanId,
+                dayOfWeek
+        ));
     }
 
     // 주간 계획 확정: POST /api/meal-plans/{mealPlanId}/confirm
