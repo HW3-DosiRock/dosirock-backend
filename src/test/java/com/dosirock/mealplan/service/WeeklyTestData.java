@@ -59,7 +59,7 @@ final class WeeklyTestData implements AutoCloseable {
         return mapper.treeToValue(plan(index), AiMealPlanResponse.class);
     }
 
-    // 저장된 조건과 기존 전체 구성을 가진 요일별 다시 제안 입력
+    // 저장된 조건과 기존 전체 구성을 가진 요일별 계획 다시 제안 입력
     AiMealPlanDayRequest dayRequest(int index, DayOfWeek dayOfWeek) {
         return new AiMealPlanDayRequest(input(index), response(index), dayOfWeek);
     }

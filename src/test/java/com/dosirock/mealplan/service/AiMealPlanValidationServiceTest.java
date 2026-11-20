@@ -386,8 +386,8 @@ class AiMealPlanValidationServiceTest {
     // 교체 전 해당 요일과 다른 요일 및 국물 메뉴의 공백만 바꾼 재사용 거부 검증
     @ParameterizedTest
     @ValueSource(strings = {"sameDay", "otherDay", "soup"})
-    @DisplayName("요일별 다시 제안의 기존 주간 조리 메뉴 제외")
-    void 요일별_다시_제안의_기존_주간_조리_메뉴_제외(String source) {
+    @DisplayName("요일별 계획 다시 제안의 기존 주간 조리 메뉴 제외")
+    void 요일별_계획_다시_제안의_기존_주간_조리_메뉴_제외(String source) {
         var request = data.dayRequest(3, DayOfWeek.MONDAY);
         String name = switch (source) {
             case "otherDay" -> request.previousPlan().days().get(1).dishes().get(0).name();

@@ -50,7 +50,7 @@ class AiMealPlanLiveTest {
             ))
             .withUserConfiguration(OpenAiLiveConfig.class);
 
-    // 보유 조건과 최초 및 주간 전체 및 요일별 생성 범위의 선택 실행 검증
+    // 보유 조건별 주간 계획 생성과 주간 계획 및 요일별 계획 다시 제안의 선택 실행 검증
     @ParameterizedTest
     @CsvSource({"CREATE, 2", "CREATE, 3", "WEEKLY, 2", "DAY, 3"})
     @DisplayName("입력 조건과 생성 범위별 실제 AI 제안 생성")

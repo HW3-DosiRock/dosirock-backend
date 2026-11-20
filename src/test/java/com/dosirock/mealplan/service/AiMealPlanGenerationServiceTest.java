@@ -306,10 +306,10 @@ class AiMealPlanGenerationServiceTest {
         verifyNoInteractions(client);
     }
 
-    // 기존 메뉴가 일부 재사용돼도 변경 조건을 만족한 주간 전체 결과는 허용하는지 검증
+    // 기존 메뉴가 일부 재사용돼도 변경 조건을 만족한 주간 계획 결과는 허용하는지 검증
     @Test
-    @DisplayName("주간 전체 다시 제안의 기존 구성 전달과 메뉴 재사용 허용")
-    void 주간_전체_다시_제안의_기존_구성_전달과_메뉴_재사용_허용() {
+    @DisplayName("주간 계획 다시 제안의 기존 구성 전달과 메뉴 재사용 허용")
+    void 주간_계획_다시_제안의_기존_구성_전달과_메뉴_재사용_허용() {
         when(client.generate(any(), any())).thenReturn(validOutput());
 
         var result = service.regenerate(data.input(2), data.response(2));
@@ -369,7 +369,7 @@ class AiMealPlanGenerationServiceTest {
         verify(prompt).createDayRequest(any());
     }
 
-    // 주간 전체와 요일별 모두 첫 시도에 쓴 시간을 두 번째 호출 제한에서 차감하는지 검증
+    // 주간 계획과 요일별 계획 모두 첫 시도에 쓴 시간을 두 번째 호출 제한에서 차감하는지 검증
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     @DisplayName("다시 제안 경로의 공통 재시도와 남은 제한시간")

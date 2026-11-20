@@ -28,7 +28,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
-// 주간 전체와 요일별 AI 제안 입력 및 응답의 형식과 서비스 규칙 검증
+// 주간 계획과 요일별 계획의 AI 입력 및 응답 형식과 서비스 규칙 검증
 @Service
 public class AiMealPlanValidationService {
 
@@ -157,7 +157,7 @@ public class AiMealPlanValidationService {
         return ingredients;
     }
 
-    // 하루 출력과 유지할 4일을 합쳐 전체 주간 규칙을 검증한 결과 반환
+    // 교체할 하루와 유지할 4일을 합친 주간 계획의 검증 결과 반환
     public ValidationResult validateDay(AiMealPlanDayRequest request, String outputJson) {
         Map<Long, AllowedIngredient> ingredients = validateDayInput(request);
         List<String> errors = new ArrayList<>();

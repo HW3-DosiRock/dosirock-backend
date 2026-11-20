@@ -19,7 +19,7 @@ import java.time.DayOfWeek;
 import java.util.List;
 import java.util.Map;
 
-// 주간 전체와 요일별 AI 제안의 지침과 입력 및 허용 ID 기반 응답 스키마 구성
+// 주간 계획과 요일별 계획의 AI 입력, 지침 및 응답 스키마 구성
 @Service
 public class AiMealPlanPromptService {
 
@@ -129,7 +129,7 @@ public class AiMealPlanPromptService {
         );
     }
 
-    // 기존 전체 구성과 새 추천 조건을 반영한 주간 전체 다시 제안 요청 구성
+    // 기존 전체 구성과 새 추천 조건을 반영한 주간 계획 다시 제안 요청 구성
     public OpenAiRequest createRegenerationRequest(AiMealPlanRequest request, AiMealPlanResponse previousPlan) {
         OpenAiRequest original = createRequest(request);
         validation.validatePreviousPlan(request, previousPlan);
@@ -149,7 +149,7 @@ public class AiMealPlanPromptService {
         OpenAiRequest original = createBaseRequest(request.input(), ingredients);
         ObjectNode input = (ObjectNode) mapper.readTree(original.input());
 
-        // 주간 전체를 중복 전송하지 않고 유지할 4일과 교체 전 하루로 나누어 전달
+        // 월~금 구성을 중복 전송하지 않고 유지할 4일과 교체 전 하루로 나누어 전달
         input.put("dayOfWeek", request.dayOfWeek().name());
         input.set("retainedDays", mapper.valueToTree(request.previousPlan().days().stream()
                 .filter(day -> day.weekday() != request.dayOfWeek())

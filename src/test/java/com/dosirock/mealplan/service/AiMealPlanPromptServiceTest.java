@@ -209,10 +209,10 @@ class AiMealPlanPromptServiceTest {
         assertThat(data.mapper.readTree(original.input()).has("validationFeedback")).isFalse();
     }
 
-    // 주간 전체 다시 제안에 기존 구성을 포함하되 변경한 조건의 사전 충족을 요구하지 않는지 검증
+    // 주간 계획 다시 제안에 기존 구성을 포함하되 변경한 조건의 사전 충족을 요구하지 않는지 검증
     @Test
-    @DisplayName("주간 전체 다시 제안의 기존 구성과 변경 조건 전달")
-    void 주간_전체_다시_제안의_기존_구성과_변경_조건_전달() {
+    @DisplayName("주간 계획 다시 제안의 기존 구성과 변경 조건 전달")
+    void 주간_계획_다시_제안의_기존_구성과_변경_조건_전달() {
         ObjectNode changed = data.inputTree(2);
         changed.putArray("preferredIngredientIds").add(data.id("맛김"));
         AiMealPlanRequest input = data.mapper.treeToValue(changed, AiMealPlanRequest.class);

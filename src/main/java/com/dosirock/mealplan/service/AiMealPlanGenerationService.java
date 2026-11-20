@@ -19,7 +19,7 @@ import java.util.function.Function;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
-// 최초 주간 제안과 주간 전체 및 요일별 다시 제안의 호출과 검증 및 전체 제한시간 처리
+// 주간 계획 생성과 다시 제안, 요일별 계획 다시 제안의 AI 호출과 검증 및 전체 제한시간 처리
 @Service
 public class AiMealPlanGenerationService {
 
@@ -75,7 +75,7 @@ public class AiMealPlanGenerationService {
         return generate(() -> prompt.createRequest(input), output -> validation.validate(input, output));
     }
 
-    // 기존 전체 구성과 변경한 조건으로 검증된 새 주간 제안 반환
+    // 기존 계획과 변경한 추천 조건을 반영한 주간 계획 다시 제안 결과 반환
     public AiMealPlanResponse regenerate(AiMealPlanRequest input, AiMealPlanResponse previousPlan) {
         return generate(
                 () -> prompt.createRegenerationRequest(input, previousPlan),
@@ -83,7 +83,7 @@ public class AiMealPlanGenerationService {
         );
     }
 
-    // 하루만 생성한 뒤 기존 나머지 요일과 합쳐 검증한 전체 주간 구성 반환
+    // 선택한 요일만 생성한 뒤 유지할 요일과 합쳐 검증한 주간 계획 반환
     public AiMealPlanResponse generateDay(AiMealPlanDayRequest input) {
         return generate(() -> prompt.createDayRequest(input), output -> validation.validateDay(input, output));
     }
