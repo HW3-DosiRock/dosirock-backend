@@ -74,12 +74,48 @@ public enum ErrorCode {
     // 유효한 동일 요청 키에 처음 처리한 내용과 다른 요청 제출
     IDEMPOTENCY_KEY_CONFLICT(HttpStatus.CONFLICT, "같은 요청 키로 다른 내용을 처리할 수 없습니다. 새 요청 키를 사용해 주세요."),
 
+    // 한국 날짜 기준 하루 전체 제안 이용 횟수 소진
+    MEALPLAN_DAILY_LIMIT_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS, "오늘의 총 제안 횟수를 모두 사용했습니다. 내일 다시 이용해 주세요."),
+
+    // 주간 계획 또는 해당 요일 계획의 다시 제안 횟수 소진
+    MEALPLAN_RESUGGESTION_LIMIT_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS, "오늘은 주간 계획을 더 바꿀 수 없습니다. 내일 다시 이용해 주세요."),
+
+    // 소유한 계획 식별자의 조회 결과 부재
+    MEALPLAN_NOT_FOUND(HttpStatus.NOT_FOUND, "주간 계획을 찾을 수 없습니다."),
+
+    // 대상 주의 계획이 이미 저장된 상태
+    MEALPLAN_ALREADY_EXISTS(HttpStatus.CONFLICT, "이미 생성된 주간 계획이 있습니다. 계획을 다시 조회해 주세요."),
+
+    // 확정된 계획의 다시 제안 요청 거부
+    MEALPLAN_ALREADY_CONFIRMED(HttpStatus.CONFLICT, "확정한 주간 계획은 변경할 수 없습니다."),
+
+    // AI 처리 중 다른 요청이 먼저 계획을 변경한 경우
+    MEALPLAN_CONCURRENTLY_MODIFIED(HttpStatus.CONFLICT, "주간 계획이 변경됐습니다. 계획을 다시 조회해 주세요."),
+
+    // 동일 사용자의 진행 중 생성 요청
+    MEALPLAN_GENERATION_IN_PROGRESS(HttpStatus.CONFLICT, "주간 계획을 생성하고 있습니다. 잠시 기다려 주세요."),
+
+    // 최초 생성에 사용할 보유 재료 부재
+    MEALPLAN_INVENTORY_EMPTY(HttpStatus.CONFLICT, "냉장고에 재료를 등록한 후 다시 시도해 주세요."),
+
+    // AI 호출 전후의 대상 주 불일치
+    MEALPLAN_WEEK_CHANGED(HttpStatus.CONFLICT, "계획 대상 주가 변경됐습니다. 다시 시도해 주세요."),
+
+    // AI 호출의 제한시간 초과
+    MEALPLAN_GENERATION_TIMEOUT(HttpStatus.GATEWAY_TIMEOUT, "생성 시간이 초과됐습니다. 다시 시도해 주세요."),
+
+    // 외부 서비스 또는 요청 전송의 일시적 이용 불가
+    MEALPLAN_GENERATION_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "일시적으로 제안을 생성할 수 없습니다. 잠시 후 다시 시도해 주세요."),
+
+    // 형식 또는 서비스 검증을 충족하는 AI 결과 생성 실패
+    MEALPLAN_GENERATION_FAILED(HttpStatus.BAD_GATEWAY, "제안을 완성하지 못했습니다. 다시 시도해 주세요."),
+
     // 반환값 검증 실패 또는 예상하지 못한 서버 오류
     INTERNAL_SERVER_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버 오류가 발생했습니다.");
 
     // 각 항목의 HTTP 상태 저장
     private final HttpStatus status;
-    // 	각 항목의 기본 안내 문구 저장
+    // 각 항목의 기본 안내 문구 저장
     private final String message;
 
     // 생성자: 오류별 HTTP 상태와 기본 안내 문구 초기화(저장)

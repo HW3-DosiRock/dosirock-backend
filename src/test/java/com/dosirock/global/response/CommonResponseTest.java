@@ -13,6 +13,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+// 성공과 실패 및 목록 공통 응답의 JSON 직렬화 형식과 필드 유지 검증
 class CommonResponseTest {
 
     // 전역 null 제외 설정에서도 공통 응답의 null 필드 유지 여부 검증

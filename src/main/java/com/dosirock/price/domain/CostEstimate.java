@@ -22,7 +22,7 @@ public record CostEstimate(
         Objects.requireNonNull(totalCost, "비용 합계는 필수입니다.");
         Objects.requireNonNull(status, "비용 산정 상태는 필수입니다.");
         Objects.requireNonNull(missingPriceIngredientIds, "가격 누락 재료 목록은 null일 수 없습니다.");
-        // 호출부가 원본 목록을 바꿔도 이미 만든 산정 결과에 영향을 주지 않도록 불변 복사
+        // 생성에 사용한 원본 목록을 바꿔도 이미 만든 산정 결과에 영향을 주지 않도록 불변 복사
         missingPriceIngredientIds = List.copyOf(missingPriceIngredientIds);
     }
 }

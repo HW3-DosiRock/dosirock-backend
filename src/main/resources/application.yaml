@@ -103,3 +103,8 @@ springdoc:
   swagger-ui:
     enabled: ${SWAGGER_ENABLED:true}
     path: /swagger-ui.html
+
+# OpenAI API 호출용 인증키와 모델, 미설정 시 실제 호출에서 확인
+openai:
+  api-key: ${OPENAI_API_KEY:}
+  model: ${OPENAI_MODEL:}

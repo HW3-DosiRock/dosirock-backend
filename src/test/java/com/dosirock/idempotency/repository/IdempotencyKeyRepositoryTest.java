@@ -158,7 +158,7 @@ class IdempotencyKeyRepositoryTest {
                 ));
     }
 
-    // 호출부가 전달할 SHA-256 소문자 16진수 해시의 길이와 형식 검증
+    // Service가 전달할 SHA-256 소문자 16진수 해시의 길이와 형식 검증
     @ParameterizedTest
     @NullAndEmptySource
     @ValueSource(strings = {" ", "abc", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
