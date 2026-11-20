@@ -18,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -107,6 +108,37 @@ class MealPlanUsageCountRepositoryTest {
                 "SELECT COUNT(*) FROM meal_plan_usage_counts WHERE user_id = ?", Integer.class, user.getId());
 
         assertThat(count).isEqualTo(3);
+    }
+
+    // 사용자와 날짜가 같은 모든 구분의 일괄 조회와 다른 기록 제외 검증
+    @Test
+    @DisplayName("사용자와 날짜 기준 집계 기록의 일괄 조회")
+    void 사용자와_날짜_기준_집계_기록의_일괄_조회() {
+        User user = 사용자();
+        MealPlanUsageCount total = mealPlanUsageCountRepository.save(
+                new MealPlanUsageCount(user, USAGE_DATE, MealPlanUsageScope.TOTAL));
+        MealPlanUsageCount weekly = mealPlanUsageCountRepository.save(
+                new MealPlanUsageCount(user, USAGE_DATE, MealPlanUsageScope.WEEKLY_RESUGGESTION));
+        MealPlanUsageCount monday = mealPlanUsageCountRepository.save(
+                new MealPlanUsageCount(user, USAGE_DATE, MealPlanUsageScope.DAY_RESUGGESTION_MONDAY));
+        mealPlanUsageCountRepository.save(
+                new MealPlanUsageCount(user, USAGE_DATE.plusDays(1), MealPlanUsageScope.TOTAL));
+        mealPlanUsageCountRepository.save(
+                new MealPlanUsageCount(사용자(), USAGE_DATE, MealPlanUsageScope.TOTAL));
+        mealPlanUsageCountRepository.flush();
+        entityManager.clear();
+
+        List<MealPlanUsageCount> found = mealPlanUsageCountRepository
+                .findAllByUserIdAndUsageDate(user.getId(), USAGE_DATE);
+
+        assertThat(found).extracting(MealPlanUsageCount::getId)
+                .containsExactlyInAnyOrder(total.getId(), weekly.getId(), monday.getId());
+        assertThat(found).allSatisfy(usage -> {
+            assertThat(usage.getUser().getId()).isEqualTo(user.getId());
+            assertThat(usage.getUsageDate()).isEqualTo(USAGE_DATE);
+        });
+        assertThat(mealPlanUsageCountRepository.findAllByUserIdAndUsageDate(user.getId(), USAGE_DATE.minusDays(1)))
+                .isEmpty();
     }
 
     // 사용자와 날짜 및 집계 구분 조합당 기록 한 건 제한 확인

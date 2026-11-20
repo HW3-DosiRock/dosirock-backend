@@ -227,6 +227,7 @@ class MealPlanControllerTest {
                         .contentType(MediaType.APPLICATION_JSON).content(REQUEST))
                 .andExpect(status().isTooManyRequests())
                 .andExpect(jsonPath("$.error.code").value("MEALPLAN_DAILY_LIMIT_EXCEEDED"))
+                .andExpect(jsonPath("$.error.message").value("오늘의 총 제안 횟수를 모두 사용했어요. 내일 다시 이용해 주세요."))
                 .andExpect(jsonPath("$.error.details.resetsAt").value("2026-11-20T15:00:00Z"));
         verifyNoInteractions(generation);
     }

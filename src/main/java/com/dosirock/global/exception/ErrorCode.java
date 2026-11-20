@@ -75,7 +75,10 @@ public enum ErrorCode {
     IDEMPOTENCY_KEY_CONFLICT(HttpStatus.CONFLICT, "같은 요청 키로 다른 내용을 처리할 수 없습니다. 새 요청 키를 사용해 주세요."),
 
     // 한국 날짜 기준 하루 전체 제안 이용 횟수 소진
-    MEALPLAN_DAILY_LIMIT_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS, "오늘의 제안 이용 횟수를 모두 사용했습니다. 내일 다시 시도해 주세요."),
+    MEALPLAN_DAILY_LIMIT_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS, "오늘의 총 제안 횟수를 모두 사용했어요. 내일 다시 이용해 주세요."),
+
+    // 주간 전체 또는 해당 요일의 다시 제안 이용 횟수 소진
+    MEALPLAN_RESUGGESTION_LIMIT_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS, "오늘은 주간 계획을 더 바꿀 수 없어요. 내일 다시 이용해 주세요."),
 
     // 소유한 계획 식별자의 조회 결과 부재
     MEALPLAN_NOT_FOUND(HttpStatus.NOT_FOUND, "주간 계획을 찾을 수 없습니다."),

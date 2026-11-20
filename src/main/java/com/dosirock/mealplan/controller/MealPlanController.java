@@ -72,7 +72,7 @@ public class MealPlanController {
     // 주간 계획 생성: POST /api/meal-plans
     @Operation(summary = "주간 계획 생성", description = """
             - 보유 재료와 추천 조건으로 월~금 계획을 생성해 DRAFT로 저장
-            - 대상 주에 계획이 있으면 409 반환, 저장된 계획은 조회 API로 확인
+            - 대상 주에 계획이 없는 경우에만 생성
             - 하루 15회 제한, 성공한 요청만 1회 사용
             - AI 생성 제한 180초, 앱의 해당 요청 대기는 200초로 설정
             """)
@@ -147,7 +147,7 @@ public class MealPlanController {
             content = @Content(
                     schema = @Schema(implementation = CommonResponse.class),
                     examples = @ExampleObject(name = "MEALPLAN_DAILY_LIMIT_EXCEEDED", value = """
-                            {"success":false,"data":null,"error":{"code":"MEALPLAN_DAILY_LIMIT_EXCEEDED","message":"오늘의 제안 이용 횟수를 모두 사용했습니다. 내일 다시 시도해 주세요.","details":{"resetsAt":"2026-11-23T15:00:00Z"}}}
+                            {"success":false,"data":null,"error":{"code":"MEALPLAN_DAILY_LIMIT_EXCEEDED","message":"오늘의 총 제안 횟수를 모두 사용했어요. 내일 다시 이용해 주세요.","details":{"resetsAt":"2026-11-23T15:00:00Z"}}}
                             """)
             )
     )
@@ -207,8 +207,8 @@ public class MealPlanController {
 
     // 주간 계획 확정: POST /api/meal-plans/{mealPlanId}/confirm
     @Operation(summary = "주간 계획 확정", description = """
-            - 본인 소유 계획 확정, 이미 확정한 계획은 변경 없이 성공
-            - 확정 취소와 초안 복귀 미제공
+            - 이미 확정한 계획의 재요청도 변경 없이 성공
+            - 확정 취소 미제공
             - 재고와 일일 이용 횟수 유지
             """)
     @ApiResponse(
