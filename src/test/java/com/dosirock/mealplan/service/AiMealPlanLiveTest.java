@@ -6,6 +6,7 @@ import com.dosirock.external.ai.config.OpenAiProperties;
 import com.dosirock.external.ai.dto.OpenAiRequest;
 import com.dosirock.external.ai.dto.OpenAiResponse;
 import com.dosirock.external.ai.exception.AiGenerationException;
+import com.dosirock.external.ai.service.AiGenerationService;
 import com.dosirock.global.config.TimeConfig;
 import com.dosirock.mealplan.dto.AiMealPlanDayRequest;
 import org.junit.jupiter.api.DisplayName;
@@ -111,7 +112,11 @@ class AiMealPlanLiveTest {
 
                 // 성공 여부와 관계없이 사용 모델과 모든 시도 원문 보존
                 try {
-                    var service = new AiMealPlanGenerationService(client, data.prompt, data.validation);
+                    var service = new AiMealPlanGenerationService(
+                            new AiGenerationService(client, data.mapper),
+                            data.prompt,
+                            data.validation
+                    );
                     var result = switch (mode) {
                         case "WEEKLY" -> service.regenerate(input, previousPlan);
                         case "DAY" -> service.generateDay(dayInput);

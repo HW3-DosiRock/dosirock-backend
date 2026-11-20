@@ -76,7 +76,7 @@ public class OpenAiClient {
         this.clock = clock;
     }
 
-    // 전달받은 제한시간 안에서 구조화된 응답 1회 생성, 재시도는 AiMealPlanGenerationService 담당
+    // 전달받은 제한시간 안에서 구조화된 응답 1회 생성, 재시도는 AiGenerationService 담당
     public OpenAiResponse generate(OpenAiRequest request, Duration timeout) {
         // 시스템 시각 변경에 영향받지 않도록 경과시간은 Clock이 아닌 nanoTime으로 측정
         long startedAt = System.nanoTime();
