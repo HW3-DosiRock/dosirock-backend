@@ -69,6 +69,24 @@ class MealPlanRepositoryTest {
         assertThat(found.getUpdatedAt()).isNotNull();
     }
 
+    // 초안에서 확정으로 전환한 상태의 저장과 반복 확정의 시간 유지 검증
+    @Test
+    @DisplayName("계획 확정 저장과 반복 확정의 수정 시각 유지")
+    void 계획_확정_저장과_반복_확정의_수정_시각_유지() {
+        MealPlan plan = mealPlanRepository.saveAndFlush(계획(사용자(), WEEK_START_DATE));
+        plan.confirm();
+        mealPlanRepository.flush();
+        entityManager.clear();
+
+        MealPlan confirmed = mealPlanRepository.findById(plan.getId()).orElseThrow();
+        Instant updatedAt = confirmed.getUpdatedAt();
+        confirmed.confirm();
+        mealPlanRepository.flush();
+
+        assertThat(confirmed.getStatus()).isEqualTo(MealPlanStatus.CONFIRMED);
+        assertThat(confirmed.getUpdatedAt()).isEqualTo(updatedAt);
+    }
+
     // 계획 생성의 필수 사용자와 대상 주 누락 거부 검증
     @Test
     @DisplayName("주간 계획의 사용자와 대상 주 누락 거부")

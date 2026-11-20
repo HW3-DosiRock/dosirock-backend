@@ -135,6 +135,13 @@ public class MealPlan {
         this.preferredIngredients.addAll(preferredIngredients);
     }
 
+    // 초안 확정, 이미 확정된 계획은 변경 없이 유지
+    public void confirm() {
+        if (status == MealPlanStatus.DRAFT) {
+            status = MealPlanStatus.CONFIRMED;
+        }
+    }
+
     // 계획에 속한 요일 구성 추가, 다른 계획 참조와 같은 요일 중복 거부
     public void addDay(MealPlanDay day) {
         if (day == null || day.getMealPlan() != this) {

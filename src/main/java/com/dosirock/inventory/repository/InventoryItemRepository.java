@@ -14,6 +14,15 @@ import java.util.Optional;
 // 사용자별 냉장고 재고의 저장과 조회를 담당하는 Repository
 public interface InventoryItemRepository extends JpaRepository<InventoryItem, Long> {
 
+    // 기본 재료 보유 또는 양수 수량 재고의 존재 여부, 소진된 수량 0은 제외
+    @Query("""
+            SELECT COUNT(item) > 0 FROM InventoryItem item
+            WHERE item.user.id = :userId
+              AND (item.ingredient.managementType = com.dosirock.ingredient.domain.IngredientManagementType.PRESENCE
+                   OR item.quantity > 0)
+            """)
+    boolean existsAvailableByUserId(@Param("userId") Long userId);
+
     // 사용자별 재고와 재료 기준 정보 함께 조회, 분류와 표시 순서로 정렬
     @EntityGraph(attributePaths = "ingredient")
     List<InventoryItem> findAllByUserIdOrderByIngredientCategoryAscIngredientDisplayOrderAsc(Long userId);
