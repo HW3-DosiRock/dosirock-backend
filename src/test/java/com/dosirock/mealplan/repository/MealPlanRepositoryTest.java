@@ -33,7 +33,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-// 실제 PostgreSQL의 주간 계획과 추천 조건 저장, 소유 조회 및 하위 구성의 DB 제약 검증
+// 실제 PostgreSQL의 주간 계획과 추천 조건 저장 및 교체, 소유 조회와 하위 구성의 DB 제약 검증
 @SpringBootTest
 @Transactional // 테스트 사용자와 주간 계획만 롤백하고 기존 초기 데이터 유지
 class MealPlanRepositoryTest {
@@ -422,6 +422,92 @@ class MealPlanRepositoryTest {
         );
 
         assertThat(exception.getMostSpecificCause().getMessage()).contains("fk_" + table + "_ingredient");
+    }
+
+    // 계획 식별자와 대상 주를 유지한 새 추천 조건 및 입력 재고 버전 저장 검증
+    @Test
+    @DisplayName("추천 조건 교체와 최근 입력 재고 버전의 저장")
+    void 추천_조건_교체와_최근_입력_재고_버전의_저장() {
+        MealPlan plan = 주간_계획();
+        Long userId = plan.getUser().getId();
+        Ingredient onion = 재료("양파");
+        Ingredient egg = 재료("달걀");
+        plan.updateGenerationConditions(true, 8, Set.of(onion), Set.of(egg));
+        mealPlanRepository.flush();
+        entityManager.clear();
+
+        MealPlan found = mealPlanRepository.findById(plan.getId()).orElseThrow();
+        assertThat(found.getUser().getId()).isEqualTo(userId);
+        assertThat(found.getWeekStartDate()).isEqualTo(WEEK_START_DATE);
+        assertThat(found.getStatus()).isEqualTo(MealPlanStatus.DRAFT);
+        assertThat(found.isIncludeSoup()).isTrue();
+        assertThat(found.getInventoryVersion()).isEqualTo(8);
+        assertThat(found.getPriorityIngredients()).extracting(Ingredient::getId).containsExactly(onion.getId());
+        assertThat(found.getPreferredIngredients()).extracting(Ingredient::getId).containsExactly(egg.getId());
+    }
+
+    // 자신의 추천 목록을 입력으로 다시 전달해도 보존하고 빈 선택으로 변경 가능한지 검증
+    @Test
+    @DisplayName("기존 추천 목록 재사용과 빈 목록으로의 교체")
+    void 기존_추천_목록_재사용과_빈_목록으로의_교체() {
+        MealPlan plan = 주간_계획();
+        Ingredient onion = 재료("양파");
+        Ingredient egg = 재료("달걀");
+        plan.updateGenerationConditions(false, 1, Set.of(onion), Set.of(egg));
+        plan.updateGenerationConditions(true, 2, plan.getPreferredIngredients(), plan.getPriorityIngredients());
+        mealPlanRepository.flush();
+        entityManager.clear();
+
+        MealPlan found = mealPlanRepository.findById(plan.getId()).orElseThrow();
+        assertThat(found.getPriorityIngredients()).extracting(Ingredient::getId).containsExactly(egg.getId());
+        assertThat(found.getPreferredIngredients()).extracting(Ingredient::getId).containsExactly(onion.getId());
+        found.updateGenerationConditions(false, 3, Set.of(), Set.of());
+        mealPlanRepository.flush();
+        entityManager.clear();
+
+        MealPlan cleared = mealPlanRepository.findById(plan.getId()).orElseThrow();
+        assertThat(cleared.getPriorityIngredients()).isEmpty();
+        assertThat(cleared.getPreferredIngredients()).isEmpty();
+        assertThat(cleared.getInventoryVersion()).isEqualTo(3);
+    }
+
+    // 변경 입력의 모든 필수값을 검사한 뒤 기존 조건을 바꾸는지 검증
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1, 2, 3, 4})
+    @DisplayName("잘못된 추천 조건 교체의 거부와 원본 유지")
+    void 잘못된_추천_조건_교체의_거부와_원본_유지(int invalid) {
+        MealPlan plan = 주간_계획();
+        Ingredient onion = 재료("양파");
+        plan.updateGenerationConditions(false, 1, Set.of(onion), Set.of());
+        Set<Ingredient> nullItem = new HashSet<>();
+        nullItem.add(null);
+        Set<Ingredient> priority = invalid == 1 ? null : invalid == 3 ? nullItem : Set.of();
+        Set<Ingredient> preferred = invalid == 2 ? null : invalid == 4 ? nullItem : Set.of();
+
+        assertThrows(IllegalArgumentException.class,
+                () -> plan.updateGenerationConditions(true, invalid == 0 ? -1 : 2, priority, preferred));
+
+        assertThat(plan.isIncludeSoup()).isFalse();
+        assertThat(plan.getInventoryVersion()).isEqualTo(1);
+        assertThat(plan.getPriorityIngredients()).containsExactly(onion);
+        assertThat(plan.getPreferredIngredients()).isEmpty();
+    }
+
+    // 확정된 계획의 조건 변경과 요일 구성 추가를 엔티티에서도 거부하는지 검증
+    @Test
+    @DisplayName("확정 계획의 추천 조건 변경과 요일 추가 거부")
+    void 확정_계획의_추천_조건_변경과_요일_추가_거부() {
+        MealPlan plan = 주간_계획();
+        plan.confirm();
+
+        assertThrows(IllegalStateException.class,
+                () -> plan.updateGenerationConditions(true, 2, Set.of(), Set.of()));
+        assertThrows(IllegalStateException.class,
+                () -> plan.addDay(new MealPlanDay(plan, DayOfWeek.MONDAY, MealPlanDayType.ONE, List.of())));
+        assertThat(plan.getStatus()).isEqualTo(MealPlanStatus.CONFIRMED);
+        assertThat(plan.isIncludeSoup()).isFalse();
+        assertThat(plan.getInventoryVersion()).isZero();
+        assertThat(plan.getDays()).isEmpty();
     }
 
     // 기존 기초 계획 테스트에 필요한 빈 추천 조건과 초기 버전 구성

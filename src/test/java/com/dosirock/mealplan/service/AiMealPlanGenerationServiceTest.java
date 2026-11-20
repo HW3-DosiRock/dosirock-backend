@@ -5,15 +5,18 @@ import com.dosirock.external.ai.dto.OpenAiRequest;
 import com.dosirock.external.ai.dto.OpenAiResponse;
 import com.dosirock.external.ai.exception.AiGenerationException;
 import com.dosirock.external.ai.exception.AiGenerationException.Reason;
+import com.dosirock.mealplan.dto.AiMealPlanDayRequest;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.time.Duration;
+import java.time.DayOfWeek;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
@@ -21,6 +24,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
@@ -79,6 +83,8 @@ class AiMealPlanGenerationServiceTest {
         assertThat(feedback.path("previousOutput").asString()).isEqualTo("{}");
         assertThat(feedback.path("errors").size()).isPositive();
         assertThat(data.mapper.readTree(requests.getAllValues().get(0).input()).has("validationFeedback")).isFalse();
+        verify(prompt).createRequest(any());
+        verify(prompt).createRetryRequest(same(requests.getAllValues().get(0)), any(), any());
     }
 
     // 상한을 넘는 사용량을 저장 가능한 결과로 반환하지 않고 피드백 재시도하는 흐름 검증
@@ -297,6 +303,124 @@ class AiMealPlanGenerationServiceTest {
     @DisplayName("잘못된 입력의 외부 호출 방지")
     void 잘못된_입력의_외부_호출_방지() {
         assertThatThrownBy(() -> service.generate(null)).isInstanceOf(IllegalArgumentException.class);
+        verifyNoInteractions(client);
+    }
+
+    // 기존 메뉴가 일부 재사용돼도 변경 조건을 만족한 주간 계획 결과는 허용하는지 검증
+    @Test
+    @DisplayName("주간 계획 다시 제안의 기존 구성 전달과 메뉴 재사용 허용")
+    void 주간_계획_다시_제안의_기존_구성_전달과_메뉴_재사용_허용() {
+        when(client.generate(any(), any())).thenReturn(validOutput());
+
+        var result = service.regenerate(data.input(2), data.response(2));
+
+        assertThat(result.days()).hasSize(5);
+        ArgumentCaptor<OpenAiRequest> requests = ArgumentCaptor.forClass(OpenAiRequest.class);
+        verify(client).generate(requests.capture(), any());
+        assertThat(data.mapper.readTree(requests.getValue().input()).has("previousPlan")).isTrue();
+        verify(prompt).createRegenerationRequest(any(), any());
+    }
+
+    // 월~금 각각의 하루 응답을 생성하고 다른 요일은 원본 그대로 합치는지 검증
+    @ParameterizedTest
+    @EnumSource(value = DayOfWeek.class, names = {"MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"})
+    @DisplayName("월요일부터 금요일까지의 생성과 다른 요일 유지")
+    void 월요일부터_금요일까지의_생성과_다른_요일_유지(DayOfWeek dayOfWeek) {
+        var input = data.dayRequest(2, dayOfWeek);
+        when(client.generate(any(), any())).thenReturn(new OpenAiResponse(
+                data.replacementDay(2, dayOfWeek).toString(),
+                "test-model",
+                null
+        ));
+
+        var result = service.generateDay(input);
+
+        assertThat(result.days()).hasSize(5);
+        for (int index = 0; index < 5; index++) {
+            if (index != dayOfWeek.getValue() - 1) {
+                assertThat(result.days().get(index)).isEqualTo(input.previousPlan().days().get(index));
+            }
+        }
+        verify(client).generate(any(), any());
+    }
+
+    // 기존 메뉴 재사용 실패의 피드백에서도 유지할 요일과 제외 목록 및 하루 스키마 보존 검증
+    @Test
+    @DisplayName("요일별 검증 실패의 피드백과 입력 맥락 유지")
+    void 요일별_검증_실패의_피드백과_입력_맥락_유지() {
+        when(client.generate(any(), any())).thenReturn(
+                new OpenAiResponse(data.plan(2).path("days").get(0).toString(), "test-model", null),
+                new OpenAiResponse(data.replacementDay(2, DayOfWeek.MONDAY).toString(), "test-model", null)
+        );
+
+        assertThat(service.generateDay(data.dayRequest(2, DayOfWeek.MONDAY)).days()).hasSize(5);
+
+        ArgumentCaptor<OpenAiRequest> requests = ArgumentCaptor.forClass(OpenAiRequest.class);
+        verify(client, times(2)).generate(requests.capture(), any());
+        OpenAiRequest first = requests.getAllValues().get(0);
+        OpenAiRequest second = requests.getAllValues().get(1);
+        ObjectNode retried = (ObjectNode) data.mapper.readTree(second.input());
+        assertThat(retried.path("validationFeedback")
+                .path("errors").toString()).contains("재사용");
+        retried.remove("validationFeedback");
+        assertThat(retried).isEqualTo(data.mapper.readTree(first.input()));
+        assertThat(second.schemaName()).isEqualTo("daily_meal_plan");
+        assertThat(second.schema()).isEqualTo(first.schema());
+        verify(prompt).createDayRequest(any());
+    }
+
+    // 주간 계획과 요일별 계획 모두 첫 시도에 쓴 시간을 두 번째 호출 제한에서 차감하는지 검증
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @DisplayName("다시 제안 경로의 공통 재시도와 남은 제한시간")
+    void 다시_제안_경로의_공통_재시도와_남은_제한시간(boolean daily) {
+        OpenAiResponse valid = daily
+                ? new OpenAiResponse(data.replacementDay(2, DayOfWeek.MONDAY).toString(), "test-model", null)
+                : validOutput();
+        when(client.generate(any(), any())).thenAnswer(invocation -> {
+            nanos.addAndGet(Duration.ofSeconds(20).toNanos());
+            return invalidOutput();
+        }).thenReturn(valid);
+
+        if (daily) {
+            service.generateDay(data.dayRequest(2, DayOfWeek.MONDAY));
+        } else {
+            service.regenerate(data.input(2), data.response(2));
+        }
+
+        ArgumentCaptor<Duration> timeouts = ArgumentCaptor.forClass(Duration.class);
+        verify(client, times(2)).generate(any(), timeouts.capture());
+        assertThat(timeouts.getAllValues()).containsExactly(Duration.ofSeconds(180), Duration.ofSeconds(160));
+    }
+
+    // 다시 제안도 전체 기한을 넘긴 응답을 저장 가능한 성공 결과로 반환하지 않는지 검증
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @DisplayName("다시 제안의 전체 기한 만료 후 추가 호출 방지")
+    void 다시_제안의_전체_기한_만료_후_추가_호출_방지(boolean daily) {
+        when(client.generate(any(), any())).thenAnswer(invocation -> {
+            nanos.set(Duration.ofSeconds(180).toNanos());
+            return invalidOutput();
+        });
+
+        assertReason(() -> {
+            if (daily) {
+                service.generateDay(data.dayRequest(2, DayOfWeek.MONDAY));
+            } else {
+                service.regenerate(data.input(2), data.response(2));
+            }
+        }, Reason.TIMEOUT);
+        verify(client).generate(any(), any());
+    }
+
+    // 기존 구성이나 대상 요일이 잘못된 요청을 유료 통신 전에 거부하는지 검증
+    @Test
+    @DisplayName("다시 제안 입력 오류의 외부 호출 방지")
+    void 다시_제안_입력_오류의_외부_호출_방지() {
+        assertThatThrownBy(() -> service.regenerate(data.input(2), null)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.generateDay(null)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.generateDay(new AiMealPlanDayRequest(data.input(2), data.response(2), DayOfWeek.SUNDAY)))
+                .isInstanceOf(IllegalArgumentException.class);
         verifyNoInteractions(client);
     }
 

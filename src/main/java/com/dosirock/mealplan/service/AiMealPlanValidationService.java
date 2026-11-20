@@ -3,10 +3,12 @@ package com.dosirock.mealplan.service;
 import com.dosirock.ingredient.domain.IngredientManagementType;
 import com.dosirock.mealplan.domain.MealPlanDayType;
 import com.dosirock.mealplan.domain.MealPlanIngredientRules;
+import com.dosirock.mealplan.dto.AiMealPlanDayRequest;
 import com.dosirock.mealplan.dto.AiMealPlanRequest;
 import com.dosirock.mealplan.dto.AiMealPlanRequest.AllowedIngredient;
 import com.dosirock.mealplan.dto.AiMealPlanResponse;
 import com.dosirock.mealplan.dto.AiMealPlanResponse.Amount;
+import com.dosirock.mealplan.dto.AiMealPlanResponse.Day;
 import com.dosirock.mealplan.dto.AiMealPlanResponse.Dish;
 import jakarta.validation.Validator;
 import org.springframework.stereotype.Service;
@@ -26,7 +28,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
-// 주간 제안 입력과 AI 응답의 형식 및 서비스 규칙 검증
+// 주간 계획과 요일별 계획의 AI 입력 및 응답 형식과 서비스 규칙 검증
 @Service
 public class AiMealPlanValidationService {
 
@@ -34,6 +36,8 @@ public class AiMealPlanValidationService {
     private final ObjectMapper mapper;
     // 공통 설정을 건드리지 않고 추가 필드와 필드 누락 및 실수 보정을 거부
     private final ObjectReader reader;
+    // 주간 응답과 동일하게 추가 필드와 필드 누락 및 실수의 정수 변환을 거부하는 하루 응답 Reader
+    private final ObjectReader dayReader;
 
     // 생성자: 공통 JSON 설정을 변경하지 않는 응답 전용 Reader 구성
     public AiMealPlanValidationService(Validator validator, ObjectMapper mapper) {
@@ -43,6 +47,7 @@ public class AiMealPlanValidationService {
                 .with(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
                 .with(DeserializationFeature.FAIL_ON_MISSING_CREATOR_PROPERTIES)
                 .without(DeserializationFeature.ACCEPT_FLOAT_AS_INT);
+        this.dayReader = reader.forType(Day.class);
     }
 
     // 입력 오류는 예외로 거부하고 재료 기준을 ID별로 반환
@@ -109,12 +114,7 @@ public class AiMealPlanValidationService {
         List<String> errors = new ArrayList<>();
         AiMealPlanResponse response;
         try {
-            // 수량을 double로 반올림하지 않고 입력한 소수 자릿수 보존
-            JsonNode tree = mapper.reader()
-                    .with(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
-                    .readTree(outputJson);
-            // 자료형을 먼저 보고 어긋나면 변환하지 않음, Jackson의 문자열과 숫자 자동 보정을 거치면 위반이 묻힘
-            inspectTypes(tree, "response", errors);
+            JsonNode tree = responseTree(outputJson, errors);
             if (!errors.isEmpty()) {
                 return new ValidationResult(null, errors);
             }
@@ -122,6 +122,105 @@ public class AiMealPlanValidationService {
         } catch (JacksonException | IllegalArgumentException exception) {
             return new ValidationResult(null, List.of("response: JSON 형식과 필수 필드 및 추가 필드를 확인해 주세요."));
         }
+        return validateResponse(input, response, ingredients);
+    }
+
+    // 교체 전 구성의 필수값과 대상 주 및 월~금 순서 확인, 새 추천 조건은 결과에서 검증
+    void validatePreviousPlan(AiMealPlanRequest input, AiMealPlanResponse previousPlan) {
+        if (input == null || previousPlan == null) {
+            throw new IllegalArgumentException("제안 입력과 기존 주간 구성은 필수입니다.");
+        }
+        // 중첩 필수값과 5일 구성을 확인한 뒤 날짜와 요일에 접근
+        List<String> errors = violations(previousPlan);
+        if (!errors.isEmpty()) {
+            throw new IllegalArgumentException(String.join("; ", errors));
+        }
+        // 새 추천 조건의 충족 여부와 구분한 기존 구성의 기준 주 및 인분 확인
+        if (!previousPlan.weekStartDate().equals(input.weekStartDate())
+                || !previousPlan.servings().equals(input.servings())) {
+            throw new IllegalArgumentException("기존 구성의 대상 주와 인분은 제안 입력과 같아야 합니다.");
+        }
+        for (int index = 0; index < previousPlan.days().size(); index++) {
+            if (previousPlan.days().get(index).weekday() != DayOfWeek.of(index + 1)) {
+                throw new IllegalArgumentException("기존 구성은 월요일부터 금요일 순서여야 합니다.");
+            }
+        }
+    }
+
+    // 요일별 입력과 유지할 구성 확인 후 재료 기준 반환, 입력 오류는 AI 호출 전에 거부
+    public Map<Long, AllowedIngredient> validateDayInput(AiMealPlanDayRequest request) {
+        if (request == null || request.dayOfWeek() == null || request.dayOfWeek().getValue() > 5) {
+            throw new IllegalArgumentException("다시 제안할 요일은 월요일부터 금요일까지 필요합니다.");
+        }
+        Map<Long, AllowedIngredient> ingredients = validateInput(request.input());
+        validatePreviousPlan(request.input(), request.previousPlan());
+        return ingredients;
+    }
+
+    // 교체할 하루와 유지할 4일을 합친 주간 계획의 검증 결과 반환
+    public ValidationResult validateDay(AiMealPlanDayRequest request, String outputJson) {
+        Map<Long, AllowedIngredient> ingredients = validateDayInput(request);
+        List<String> errors = new ArrayList<>();
+        Day day;
+        try {
+            // 주간 응답과 동일한 자료형 검사로 자동 보정과 추가 필드 거부
+            JsonNode tree = responseTree(outputJson, errors);
+            if (!errors.isEmpty()) {
+                return new ValidationResult(null, errors);
+            }
+            day = dayReader.readValue(tree);
+        } catch (JacksonException | IllegalArgumentException exception) {
+            return new ValidationResult(null, List.of("response: 하루 구성의 JSON 형식과 필수 필드를 확인해 주세요."));
+        }
+        if (day == null) {
+            return new ValidationResult(null, List.of("response: 하루 구성 객체가 필요합니다."));
+        }
+        errors.addAll(violations(day));
+        if (!errors.isEmpty()) {
+            return new ValidationResult(null, errors);
+        }
+        if (day.weekday() != request.dayOfWeek()) {
+            return new ValidationResult(null, List.of("response.weekday: 요청한 요일만 생성해 주세요."));
+        }
+
+        // 교체 전 해당 요일과 다른 요일의 조리 메뉴 모두 제외, 상비 반찬은 반복 허용
+        Set<String> excluded = new HashSet<>();
+        previousMenuNames(request.previousPlan()).forEach(name -> excluded.add(normalizeName(name)));
+        for (Dish dish : cookingDishes(day)) {
+            if (excluded.contains(normalizeName(dish.name()))) {
+                errors.add("response: 기존 주간 계획의 조리 메뉴는 재사용할 수 없습니다.");
+            }
+        }
+        if (!errors.isEmpty()) {
+            return new ValidationResult(null, errors);
+        }
+
+        // 원본 주간 구성은 변경하지 않고 대상 하루만 바꾼 사본으로 합산 규칙 확인
+        List<Day> days = new ArrayList<>(request.previousPlan().days());
+        days.set(request.dayOfWeek().getValue() - 1, day);
+        AiMealPlanResponse merged = new AiMealPlanResponse(
+                request.input().weekStartDate(),
+                request.input().servings(),
+                List.copyOf(days)
+        );
+        return validateResponse(request.input(), merged, ingredients);
+    }
+
+    // 프롬프트와 검증에서 같은 범위로 사용할 기존 주간 조리 메뉴 이름 조회
+    List<String> previousMenuNames(AiMealPlanResponse plan) {
+        return plan.days().stream()
+                .flatMap(day -> cookingDishes(day).stream())
+                .map(Dish::name)
+                .toList();
+    }
+
+    // 파싱한 전체 구성의 필수값과 주간 규칙 검사, 요일별 합산 결과에도 공통 적용
+    private ValidationResult validateResponse(
+            AiMealPlanRequest input,
+            AiMealPlanResponse response,
+            Map<Long, AllowedIngredient> ingredients
+    ) {
+        List<String> errors = new ArrayList<>();
         if (response == null) {
             return new ValidationResult(null, List.of("response: 응답 객체가 필요합니다."));
         }
@@ -159,16 +258,13 @@ public class AiMealPlanValidationService {
             }
             Set<Long> used = new HashSet<>();
             // 메뉴 중복과 재료 사용을 함께 세기 위해 국물류(국, 찌개)를 요리 목록에 합쳐 순회
-            List<Dish> dishes = new ArrayList<>(day.dishes());
-            if (day.soup() != null) {
-                dishes.add(day.soup());
-            }
+            List<Dish> dishes = cookingDishes(day);
             for (int dishIndex = 0; dishIndex < dishes.size(); dishIndex++) {
                 Dish dish = dishes.get(dishIndex);
                 String dishPath = dishIndex < day.dishes().size()
                         ? path + ".dishes[" + dishIndex + "]" : path + ".soup";
                 // 공백과 대소문자만 바꾼 같은 메뉴를 다른 이름으로 통과시키지 않음
-                String normalizedName = dish.name().replaceAll("\\s+", "").toLowerCase(Locale.ROOT);
+                String normalizedName = normalizeName(dish.name());
                 if (!menuNames.add(normalizedName)) {
                     errors.add(dishPath + ".name: 같은 조리 메뉴를 중복하지 마세요.");
                 }
@@ -233,6 +329,29 @@ public class AiMealPlanValidationService {
             errors.add("ingredients: 주간 미보유 추가 재료는 8종 이하여야 합니다.");
         }
         return new ValidationResult(errors.isEmpty() ? response : null, errors);
+    }
+
+    // 국과 조리 요리만 합친 목록, 상비 반찬은 별도 유지
+    private List<Dish> cookingDishes(Day day) {
+        List<Dish> dishes = new ArrayList<>(day.dishes());
+        if (day.soup() != null) {
+            dishes.add(day.soup());
+        }
+        return dishes;
+    }
+
+    // 주간 중복과 기존 메뉴 제외에 같은 공백 및 대소문자 기준 적용
+    private String normalizeName(String name) {
+        return name.replaceAll("\\s+", "").toLowerCase(Locale.ROOT);
+    }
+
+    // 수량의 소수 자릿수를 보존하고 DTO 자동 보정 전에 원문 자료형 검사
+    private JsonNode responseTree(String outputJson, List<String> errors) {
+        JsonNode tree = mapper.reader()
+                .with(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
+                .readTree(outputJson);
+        inspectTypes(tree, "response", errors);
+        return tree;
     }
 
     // DTO 변환의 문자열과 숫자 자동 보정 전에 JSON 자료형 확인

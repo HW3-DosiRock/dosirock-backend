@@ -10,7 +10,7 @@ import java.util.List;
 
 // 저장된 주간 계획의 식별자와 추천 조건 및 월~금 구성
 public record MealPlanResponse(
-        @Schema(description = "주간 계획 식별자, 확정 요청에 사용")
+        @Schema(description = "주간 계획 식별자, 확정과 다시 제안 요청에 사용")
         Long mealPlanId,
 
         @Schema(description = "생성에 반영한 먼저 사용할 재료 ID 목록")
@@ -47,7 +47,10 @@ public record MealPlanResponse(
             List<Menu> dishes,
 
             @Schema(description = "그대로 제공하는 상비 반찬, 없으면 빈 목록")
-            List<MenuIngredient> readySides
+            List<MenuIngredient> readySides,
+
+            @Schema(description = "해당 요일 계획 다시 제안의 남은 일일 횟수", minimum = "0", maximum = "2")
+            int remainingResuggestionCount
     ) {
     }
 

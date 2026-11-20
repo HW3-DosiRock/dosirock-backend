@@ -7,9 +7,10 @@ import com.dosirock.external.ai.dto.OpenAiRequest;
 import com.dosirock.external.ai.dto.OpenAiResponse;
 import com.dosirock.external.ai.exception.AiGenerationException;
 import com.dosirock.global.config.TimeConfig;
+import com.dosirock.mealplan.dto.AiMealPlanDayRequest;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.http.converter.autoconfigure.HttpMessageConvertersAutoConfiguration;
@@ -22,6 +23,7 @@ import org.springframework.context.annotation.Import;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.DayOfWeek;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -48,11 +50,11 @@ class AiMealPlanLiveTest {
             ))
             .withUserConfiguration(OpenAiLiveConfig.class);
 
-    // 14종 보유와 국물 포함 입력을 전체 생성 Service로 검증
+    // 보유 조건별 주간 계획 생성과 주간 계획 및 요일별 계획 다시 제안의 선택 실행 검증
     @ParameterizedTest
-    @ValueSource(ints = {2, 3})
-    @DisplayName("14종 보유와 국물 포함의 실제 주간 제안 생성")
-    void 보유_조건별_실제_주간_제안_생성(int index) {
+    @CsvSource({"CREATE, 2", "CREATE, 3", "WEEKLY, 2", "DAY, 3"})
+    @DisplayName("입력 조건과 생성 범위별 실제 AI 제안 생성")
+    void 입력_조건과_생성_범위별_실제_AI_제안_생성(String mode, int index) {
         // Gradle 단독 실행에서도 테스트를 찾도록 실행 시점에 유료 호출 여부 판정
         assumeTrue("true".equals(System.getenv("RUN_OPENAI_LIVE_TESTS")),
                 "실호출은 RUN_OPENAI_LIVE_TESTS=true일 때만 실행합니다.");
@@ -62,15 +64,23 @@ class AiMealPlanLiveTest {
             assertThat(properties.model()).as(".env의 OPENAI_MODEL 설정 여부").isNotBlank();
 
             Path directory = Path.of("build", "ai-live", Instant.now().toString().replace(':', '-'),
-                    index == 2 ? "selected-14" : "soup-14");
+                    mode + (index == 2 ? "-selected-14" : "-soup-14"));
             Files.createDirectories(directory);
             long startedAt = System.nanoTime();
             AtomicInteger attempts = new AtomicInteger();
             var summary = new LinkedHashMap<String, Object>();
             summary.put("requestedModel", properties.model());
+            summary.put("mode", mode);
             try (WeeklyTestData data = new WeeklyTestData()) {
                 var input = data.input(index);
-                Files.writeString(directory.resolve("input.json"), data.mapper.writeValueAsString(input));
+                // 다시 제안의 기존 구성은 고정 자료 사용, 준비용 추가 유료 호출 없음
+                var previousPlan = data.response(index);
+                var dayInput = new AiMealPlanDayRequest(input, previousPlan, DayOfWeek.WEDNESDAY);
+                Files.writeString(directory.resolve("input.json"), data.mapper.writeValueAsString(
+                        "DAY".equals(mode) ? dayInput : input));
+                if (!"CREATE".equals(mode)) {
+                    Files.writeString(directory.resolve("previous-plan.json"), data.mapper.writeValueAsString(previousPlan));
+                }
                 var client = spy(context.getBean(OpenAiClient.class));
 
                 // Client의 실제 호출은 유지하고 인증 헤더를 제외한 요청과 제공자 결과만 기록
@@ -86,7 +96,9 @@ class AiMealPlanLiveTest {
                         Files.writeString(directory.resolve("response-" + attempt + ".json"), data.mapper.writeValueAsString(response));
                         metadata.put("actualModel", response.model());
                         metadata.put("usage", response.usage());
-                        metadata.put("validationErrors", data.validation.validate(input, response.outputJson()).errors());
+                        metadata.put("validationErrors", "DAY".equals(mode)
+                                ? data.validation.validateDay(dayInput, response.outputJson()).errors()
+                                : data.validation.validate(input, response.outputJson()).errors());
                         return response;
                     } catch (AiGenerationException exception) {
                         metadata.put("failure", exception.getReason().name());
@@ -100,7 +112,11 @@ class AiMealPlanLiveTest {
                 // 성공 여부와 관계없이 사용 모델과 모든 시도 원문 보존
                 try {
                     var service = new AiMealPlanGenerationService(client, data.prompt, data.validation);
-                    var result = service.generate(input);
+                    var result = switch (mode) {
+                        case "WEEKLY" -> service.regenerate(input, previousPlan);
+                        case "DAY" -> service.generateDay(dayInput);
+                        default -> service.generate(input);
+                    };
                     Files.writeString(directory.resolve("plan.json"), data.mapper.writeValueAsString(result));
                     summary.put("success", true);
                     assertThat(result.days()).hasSize(5);

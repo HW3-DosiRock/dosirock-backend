@@ -1,6 +1,7 @@
 package com.dosirock.mealplan;
 
 import com.dosirock.mealplan.domain.MealPlanDayType;
+import com.dosirock.mealplan.dto.AiMealPlanDayRequest;
 import com.dosirock.mealplan.dto.AiMealPlanRequest;
 import com.dosirock.mealplan.dto.AiMealPlanResponse;
 
@@ -33,6 +34,43 @@ public final class MealPlanTestData {
             ));
         }
         return new AiMealPlanResponse(input.weekStartDate(), 1, List.copyOf(days));
+    }
+
+    // 기존 구성과 구별되는 메뉴 이름을 가진 전체 교체용 응답
+    public static AiMealPlanResponse regenerated(AiMealPlanRequest input) {
+        var source = result(input);
+        var days = source.days().stream().map(day -> new AiMealPlanResponse.Day(
+                day.weekday(),
+                day.type(),
+                day.soup() == null ? null : new AiMealPlanResponse.Dish(
+                        "교체 " + day.soup().name(), day.soup().ingredients(), day.soup().estimatedMinutes()),
+                day.dishes().stream().map(dish -> new AiMealPlanResponse.Dish(
+                        "교체 " + dish.name(), dish.ingredients(), dish.estimatedMinutes())).toList(),
+                day.readySides()
+        )).toList();
+        return new AiMealPlanResponse(input.weekStartDate(), 1, days);
+    }
+
+    // 선택한 요일의 국과 요리 및 상비 반찬만 바꾼 주간 응답
+    public static AiMealPlanResponse regeneratedDay(AiMealPlanDayRequest request) {
+        var days = new ArrayList<>(request.previousPlan().days());
+        var ingredients = List.of(amount(request.input(), "양파", "40"), amount(request.input(), "달걀", "1"));
+        var soup = request.input().includeSoup()
+                ? new AiMealPlanResponse.Dish("교체 달걀국", List.of(amount(request.input(), "달걀", "1")), 10)
+                : null;
+        var dish = new AiMealPlanResponse.Dish(
+                soup == null ? "교체 양파달걀덮밥" : "교체 양파달걀볶음",
+                ingredients,
+                8
+        );
+        days.set(request.dayOfWeek().getValue() - 1, new AiMealPlanResponse.Day(
+                request.dayOfWeek(),
+                soup == null ? MealPlanDayType.ONE : MealPlanDayType.SOUP,
+                soup,
+                List.of(dish),
+                List.of(amount(request.input(), "김치", "30"))
+        ));
+        return new AiMealPlanResponse(request.input().weekStartDate(), 1, List.copyOf(days));
     }
 
     // 재료명으로 입력 목록의 실제 식별자와 기준 단위 사용
