@@ -1,5 +1,6 @@
 package com.dosirock.mealplan.service;
 
+import com.dosirock.external.ai.dto.OpenAiRequest;
 import com.dosirock.ingredient.domain.IngredientManagementType;
 import com.dosirock.mealplan.domain.MealPlanIngredientRules;
 import com.dosirock.mealplan.dto.AiMealPlanRequest;
@@ -160,12 +161,62 @@ class AiMealPlanPromptServiceTest {
     @DisplayName("직전 응답과 오류 피드백 구성 및 최초 요청 유지")
     void 직전_응답과_오류_피드백_구성_및_최초_요청_유지() {
         var original = data.prompt.createRequest(data.input(0));
-        var retry = data.prompt.createRetryRequest(data.input(0), "invalid", List.of("days[0]: 구성 오류"));
-        JsonNode feedback = data.mapper.readTree(retry.input())
-                .path("validationFeedback");
+        String originalInput = original.input();
+        String originalSchema = original.schema().toString();
+        var retry = data.prompt.createRetryRequest(original, "invalid", List.of("days[0]: 구성 오류"));
+        ObjectNode retryInput = (ObjectNode) data.mapper.readTree(retry.input());
+        JsonNode feedback = retryInput.path("validationFeedback");
         assertThat(feedback.path("previousOutput").asString("")).isEqualTo("invalid");
-        assertThat(feedback.path("errors").size()).isEqualTo(1);
+        assertThat(feedback.path("errors").get(0).asString()).isEqualTo("days[0]: 구성 오류");
+        retryInput.remove("validationFeedback");
+        assertThat(retryInput).isEqualTo(data.mapper.readTree(originalInput));
+        assertThat(retry.instructions()).isEqualTo(original.instructions());
+        assertThat(retry.schemaName()).isEqualTo(original.schemaName());
+        assertThat(retry.schema().toString()).isEqualTo(originalSchema);
+        assertThat(original.input()).isEqualTo(originalInput);
+        assertThat(original.schema().toString()).isEqualTo(originalSchema);
         assertThat(data.mapper.readTree(original.input()).has("validationFeedback")).isFalse();
+    }
+
+    // 최초 생성 형식 밖의 입력 정보와 별도 지침 및 스키마 이름도 재시도에 보존하는지 검증
+    @Test
+    @DisplayName("완성된 요청의 부가 입력과 지침 및 스키마 이름 유지")
+    void 완성된_요청의_부가_입력과_지침_및_스키마_이름_유지() {
+        var base = data.prompt.createRequest(data.input(0));
+        ObjectNode input = (ObjectNode) data.mapper.readTree(base.input());
+        input.set("previousPlan", data.plan(0));
+        input.put("dayOfWeek", "WEDNESDAY");
+        OpenAiRequest original = new OpenAiRequest(
+                "기존 구성을 유지하는 지침",
+                data.mapper.writeValueAsString(input),
+                "custom_meal_plan",
+                base.schema()
+        );
+
+        OpenAiRequest retry = data.prompt.createRetryRequest(original, "invalid", List.of("구성 오류"));
+
+        ObjectNode retryInput = (ObjectNode) data.mapper.readTree(retry.input());
+        retryInput.remove("validationFeedback");
+        assertThat(retryInput).isEqualTo(input);
+        assertThat(retry.instructions()).isEqualTo(original.instructions());
+        assertThat(retry.schemaName()).isEqualTo(original.schemaName());
         assertThat(retry.schema()).isEqualTo(original.schema());
+        assertThat(data.mapper.readTree(original.input()).has("validationFeedback")).isFalse();
+    }
+
+    // 재시도에 필요한 원본 요청과 직전 출력 및 오류 목록 누락 거부 검증
+    @Test
+    @DisplayName("재시도 요청의 필수값 누락과 빈 오류 목록 거부")
+    void 재시도_요청의_필수값_누락과_빈_오류_목록_거부() {
+        var original = data.prompt.createRequest(data.input(0));
+
+        assertThatThrownBy(() -> data.prompt.createRetryRequest(null, "invalid", List.of("구성 오류")))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> data.prompt.createRetryRequest(original, null, List.of("구성 오류")))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> data.prompt.createRetryRequest(original, "invalid", null))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> data.prompt.createRetryRequest(original, "invalid", List.of()))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 }

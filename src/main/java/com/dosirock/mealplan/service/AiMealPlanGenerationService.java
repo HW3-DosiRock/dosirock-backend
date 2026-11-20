@@ -70,7 +70,9 @@ public class AiMealPlanGenerationService {
     public AiMealPlanResponse generate(AiMealPlanRequest input) {
         long startedAt = nanoTime.getAsLong();
         remaining(startedAt);
-        OpenAiRequest request = prompt.createRequest(input);
+        // 피드백 재시도에서도 지침과 입력을 유지할 최초 요청 보관
+        OpenAiRequest originalRequest = prompt.createRequest(input);
+        OpenAiRequest request = originalRequest;
         int attempts = 0;
         while (true) {
             // 통신 오류와 검증 실패가 같은 추가 호출 기회를 사용하도록 횟수 합산
@@ -108,7 +110,7 @@ public class AiMealPlanGenerationService {
                 throw new AiGenerationException(Reason.VALIDATION_FAILED);
             }
             // 검증 실패에만 직전 출력과 오류를 첨부, 다음 통신 실패에서도 이 요청 유지
-            request = prompt.createRetryRequest(input, output.outputJson(), result.errors());
+            request = prompt.createRetryRequest(originalRequest, output.outputJson(), result.errors());
         }
     }
 

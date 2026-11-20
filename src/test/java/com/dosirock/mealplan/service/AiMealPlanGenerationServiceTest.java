@@ -21,6 +21,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
@@ -79,6 +80,8 @@ class AiMealPlanGenerationServiceTest {
         assertThat(feedback.path("previousOutput").asString()).isEqualTo("{}");
         assertThat(feedback.path("errors").size()).isPositive();
         assertThat(data.mapper.readTree(requests.getAllValues().get(0).input()).has("validationFeedback")).isFalse();
+        verify(prompt).createRequest(any());
+        verify(prompt).createRetryRequest(same(requests.getAllValues().get(0)), any(), any());
     }
 
     // 상한을 넘는 사용량을 저장 가능한 결과로 반환하지 않고 피드백 재시도하는 흐름 검증

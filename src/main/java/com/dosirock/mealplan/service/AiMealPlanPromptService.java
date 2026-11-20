@@ -117,17 +117,16 @@ public class AiMealPlanPromptService {
         );
     }
 
-    // 직전 출력과 구체적인 위반 내용을 데이터로 추가한 재요청 구성
+    // 완성된 최초 요청에 직전 출력과 검증 오류를 추가한 재요청 구성
     public OpenAiRequest createRetryRequest(
-            AiMealPlanRequest request,
+            OpenAiRequest original,
             String previousOutput,
             List<String> errors
     ) {
-        if (previousOutput == null || errors == null || errors.isEmpty()) {
-            throw new IllegalArgumentException("직전 출력과 검증 오류는 필수입니다.");
+        if (original == null || previousOutput == null || errors == null || errors.isEmpty()) {
+            throw new IllegalArgumentException("최초 요청과 직전 출력 및 검증 오류는 필수입니다.");
         }
-        // 최초 지침과 스키마 유지, 직전 출력과 오류는 별도 피드백 데이터로 추가
-        OpenAiRequest original = createRequest(request);
+        // 최초 입력의 사본에 피드백 추가, 지침과 응답 스키마 유지
         ObjectNode input = (ObjectNode) mapper.readTree(original.input());
         ObjectNode feedback = input.putObject("validationFeedback");
         feedback.put("previousOutput", previousOutput);
