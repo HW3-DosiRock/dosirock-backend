@@ -19,7 +19,7 @@ import java.util.function.Function;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
-// 주간 계획 생성과 다시 제안, 요일별 계획 다시 제안의 AI 호출과 검증 및 전체 제한시간 처리
+// 주간 계획 최초 생성과 주간 계획 및 요일별 계획 다시 제안의 AI 호출과 검증 및 전체 제한시간 처리
 @Service
 public class AiMealPlanGenerationService {
 

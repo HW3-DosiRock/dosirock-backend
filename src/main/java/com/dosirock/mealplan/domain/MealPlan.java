@@ -163,7 +163,7 @@ public class MealPlan {
         }
     }
 
-    // 생성과 다시 제안에 공통 적용하는 재고 버전과 추천 재료 검증
+    // 최초 생성과 다시 제안에 공통 적용하는 재고 버전과 추천 재료 검증
     private void validateGenerationConditions(
             long inventoryVersion,
             Set<Ingredient> priorityIngredients,

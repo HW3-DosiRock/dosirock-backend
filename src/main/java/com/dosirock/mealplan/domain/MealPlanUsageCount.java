@@ -39,7 +39,7 @@ public class MealPlanUsageCount {
     @Column(name = "usage_date", nullable = false, updatable = false)
     private LocalDate usageDate;
 
-    // 전체와 다시 제안을 구분하는 집계 단위, 생성 후 변경 불가
+    // 전체 제안과 기능별 다시 제안을 구분하는 집계 단위, 생성 후 변경 불가
     @Enumerated(EnumType.STRING)
     @Column(name = "scope", nullable = false, length = 32, updatable = false)
     private MealPlanUsageScope scope;
