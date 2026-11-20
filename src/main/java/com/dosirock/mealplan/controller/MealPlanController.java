@@ -4,7 +4,9 @@ import com.dosirock.global.response.CommonResponse;
 import com.dosirock.global.security.AuthenticatedUser;
 import com.dosirock.mealplan.dto.CreateMealPlanRequest;
 import com.dosirock.mealplan.dto.CurrentMealPlanResponse;
+import com.dosirock.mealplan.dto.MealPlanShortageResponse;
 import com.dosirock.mealplan.service.MealPlanService;
+import com.dosirock.mealplan.service.MealPlanShortageService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.headers.Header;
@@ -29,16 +31,18 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.DayOfWeek;
 
-// 주간 계획의 생성과 조회, 다시 제안 및 확정 API
+// 주간 계획의 생성과 조회, 다시 제안과 확정 및 부족 재료 조회 API
 @RestController
 @RequiredArgsConstructor
-@Tag(name = "주간 계획", description = "주간 계획 생성과 조회, 다시 제안 및 확정")
+@Tag(name = "주간 계획", description = "주간 계획과 부족 재료 조회 및 계획 관리")
 @SecurityRequirement(name = "bearerAuth")
 @RequestMapping(value = "/api/meal-plans", produces = MediaType.APPLICATION_JSON_VALUE)
 public class MealPlanController {
 
     // 주간 계획의 생성과 조회, 다시 제안 및 확정 처리
     private final MealPlanService mealPlanService;
+    // 현재 재고를 반영한 부족 재료와 예상 비용 및 구매 링크 조회
+    private final MealPlanShortageService mealPlanShortageService;
 
     // 이번 주 계획 조회: GET /api/meal-plans/current
     @Operation(summary = "이번 주 계획 조회", description = """
@@ -69,6 +73,71 @@ public class MealPlanController {
             @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser user
     ) {
         return CommonResponse.success(mealPlanService.getCurrent(user.userId()));
+    }
+
+    // 부족 재료 조회: GET /api/meal-plans/{mealPlanId}/shortages
+    @Operation(summary = "부족 재료 조회", description = """
+            - 확정 전후 계획의 주간 필요량과 현재 재고로 부족분 계산
+            - 예상 비용은 부족한 사용량 기준이며 실제 포장 구매금액과 구분
+            - 조회는 재고와 계획 및 이용 횟수를 변경하지 않음
+            """)
+    @ApiResponse(
+            responseCode = "200",
+            description = "부족 재료와 예상 비용 및 구매 링크",
+            useReturnTypeSchema = true,
+            content = @Content(examples = {
+                    @ExampleObject(name = "전체 산정", value = """
+                            {"success":true,"data":{"items":[{"ingredientId":38,"name":"마른미역","amount":10,"unit":"g","managementType":"QUANTITY","menuNames":["미역국"],"priceInfo":{"price":2980,"baseQuantity":50,"unit":"g","source":"REFERENCE_SURVEY","surveyDate":"2026-11-20","status":"AVAILABLE"},"purchaseUrl":"https://link.coupang.com/a/iPFAXR5G4O"}],"totalCost":596,"costEstimationStatus":"COMPLETE","missingPriceIngredientIds":[]},"error":null}
+                            """),
+                    @ExampleObject(name = "부분 산정", value = """
+                            {"success":true,"data":{"items":[{"ingredientId":1,"name":"양파","amount":50,"unit":"g","managementType":"QUANTITY","menuNames":["양파미역국"],"priceInfo":{"price":null,"baseQuantity":null,"unit":null,"source":"AT","surveyDate":null,"status":"UNAVAILABLE"},"purchaseUrl":null},{"ingredientId":38,"name":"마른미역","amount":10,"unit":"g","managementType":"QUANTITY","menuNames":["양파미역국"],"priceInfo":{"price":2980,"baseQuantity":50,"unit":"g","source":"REFERENCE_SURVEY","surveyDate":"2026-11-20","status":"AVAILABLE"},"purchaseUrl":"https://link.coupang.com/a/iPFAXR5G4O"}],"totalCost":596,"costEstimationStatus":"PARTIAL","missingPriceIngredientIds":[1]},"error":null}
+                            """),
+                    @ExampleObject(name = "미산정", value = """
+                            {"success":true,"data":{"items":[{"ingredientId":1,"name":"양파","amount":50,"unit":"g","managementType":"QUANTITY","menuNames":["양파볶음"],"priceInfo":{"price":null,"baseQuantity":null,"unit":null,"source":"AT","surveyDate":null,"status":"UNAVAILABLE"},"purchaseUrl":null}],"totalCost":0,"costEstimationStatus":"UNAVAILABLE","missingPriceIngredientIds":[1]},"error":null}
+                            """),
+                    @ExampleObject(name = "부족 재료 없음", value = """
+                            {"success":true,"data":{"items":[],"totalCost":0,"costEstimationStatus":"COMPLETE","missingPriceIngredientIds":[]},"error":null}
+                            """)
+            })
+    )
+    @ApiResponse(
+            responseCode = "400",
+            description = "REQUEST_INVALID_FORMAT",
+            content = @Content(
+                    schema = @Schema(implementation = CommonResponse.class),
+                    examples = @ExampleObject(name = "REQUEST_INVALID_FORMAT", value = """
+                            {"success":false,"data":null,"error":{"code":"REQUEST_INVALID_FORMAT","message":"요청 형식이 올바르지 않습니다.","details":null}}
+                            """)
+            )
+    )
+    @ApiResponse(
+            responseCode = "401",
+            description = "AUTH_ACCESS_TOKEN_INVALID",
+            headers = @Header(name = "WWW-Authenticate", schema = @Schema(type = "string")),
+            content = @Content(
+                    schema = @Schema(implementation = CommonResponse.class),
+                    examples = @ExampleObject(name = "AUTH_ACCESS_TOKEN_INVALID", value = """
+                            {"success":false,"data":null,"error":{"code":"AUTH_ACCESS_TOKEN_INVALID","message":"인증이 필요합니다. 다시 로그인해 주세요.","details":null}}
+                            """)
+            )
+    )
+    @ApiResponse(
+            responseCode = "404",
+            description = "MEALPLAN_NOT_FOUND",
+            content = @Content(
+                    schema = @Schema(implementation = CommonResponse.class),
+                    examples = @ExampleObject(name = "MEALPLAN_NOT_FOUND", value = """
+                            {"success":false,"data":null,"error":{"code":"MEALPLAN_NOT_FOUND","message":"주간 계획을 찾을 수 없습니다.","details":null}}
+                            """)
+            )
+    )
+    @GetMapping("/{mealPlanId}/shortages")
+    public CommonResponse<MealPlanShortageResponse> getShortages(
+            @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser user,
+            @Parameter(description = "조회 또는 생성 응답의 계획 식별자", example = "1")
+            @PathVariable Long mealPlanId
+    ) {
+        return CommonResponse.success(mealPlanShortageService.getShortages(user.userId(), mealPlanId));
     }
 
     // 주간 계획 생성: POST /api/meal-plans

@@ -27,17 +27,23 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
@@ -56,6 +62,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class MealPlanControllerTest {
 
     private static final Instant NOW = Instant.parse("2026-11-20T02:00:00Z");
+    private static final LocalDate TODAY = LocalDate.ofInstant(NOW, ZoneId.of("Asia/Seoul"));
     private static final String REQUEST = """
             {"priorityIngredientIds":[],"preferredIngredientIds":[],"includeSoup":true}
             """;
@@ -76,6 +83,8 @@ class MealPlanControllerTest {
     private PasswordEncoder encoder;
     @Autowired
     private JdbcTemplate jdbc;
+    @Autowired
+    private PlatformTransactionManager transactionManager;
     @MockitoBean
     private Clock clock;
     @MockitoBean
@@ -460,6 +469,160 @@ class MealPlanControllerTest {
         String after = mvc.perform(get("/api/meal-plans/current").header("Authorization", authorization))
                 .andReturn().getResponse().getContentAsString();
         assertThat(mapper.readTree(after)).isEqualTo(mapper.readTree(before));
+    }
+
+    // 수량과 기본 재료의 부족량을 실제 저장 계획에서 조회하고 응답 필드 확인
+    @Test
+    @DisplayName("부족 재료의 관리 방식과 가격 및 구매 링크 HTTP 응답")
+    void 부족_재료의_관리_방식과_가격_및_구매_링크_HTTP_응답() throws Exception {
+        long id = 계획_생성();
+        Long saltId = ingredientRepository.findAll().stream()
+                .filter(ingredient -> ingredient.getName().equals("소금"))
+                .findFirst().orElseThrow().getId();
+        jdbc.update("""
+                INSERT INTO meal_plan_menu_ingredients (meal_plan_menu_id, ingredient_id, quantity)
+                SELECT menu.id, ?, 3 FROM meal_plan_menus menu
+                JOIN meal_plan_days day ON day.id = menu.meal_plan_day_id
+                WHERE day.meal_plan_id = ? AND day.weekday = 'MONDAY' AND menu.display_order = 0
+                """, saltId, id);
+        jdbc.update("DELETE FROM inventory_items WHERE user_id = ?", user.getId());
+
+        mvc.perform(get("/api/meal-plans/{id}/shortages", id).header("Authorization", authorization))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.error").value(nullValue()))
+                .andExpect(jsonPath("$.data.items.length()").value(4))
+                .andExpect(jsonPath("$.data.items[?(@.name == '소금')].amount").value(hasItem(3)))
+                .andExpect(jsonPath("$.data.items[?(@.name == '소금')].managementType").value(hasItem("PRESENCE")))
+                .andExpect(jsonPath("$.data.items[?(@.name == '소금')].purchaseUrl")
+                        .value(hasItem("https://link.coupang.com/a/iPFjst16ey")))
+                .andExpect(jsonPath("$.data.items[?(@.name == '양파')].amount").value(hasItem(150)))
+                .andExpect(jsonPath("$.data.items[?(@.name == '양파')].managementType").value(hasItem("QUANTITY")))
+                .andExpect(jsonPath("$.data.items[?(@.name == '양파')].purchaseUrl").value(hasItem(nullValue())))
+                .andExpect(jsonPath("$.data.costEstimationStatus").value("PARTIAL"))
+                .andExpect(jsonPath("$.data.totalCost").isNumber())
+                .andExpect(jsonPath("$.data.missingPriceIngredientIds.length()").value(2));
+        mvc.perform(post("/api/meal-plans/{id}/confirm", id).header("Authorization", authorization))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/meal-plans/{id}/shortages", id).header("Authorization", authorization))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items.length()").value(4));
+    }
+
+    // 모든 필요 재료를 보유하면 빈 목록과 전체 산정된 0원을 반환하는지 확인
+    @Test
+    @DisplayName("부족 재료 없는 HTTP 응답의 빈 목록과 정상 0원")
+    void 부족_재료_없는_HTTP_응답의_빈_목록과_정상_0원() throws Exception {
+        long id = 계획_생성();
+        for (String name : List.of("양파", "달걀", "김치")) {
+            var ingredient = ingredientRepository.findAll().stream()
+                    .filter(item -> item.getName().equals(name)).findFirst().orElseThrow();
+            inventoryRepository.saveAndFlush(new InventoryItem(
+                    user,
+                    ingredient,
+                    new BigDecimal("1000"),
+                    TODAY.plusDays(7)
+            ));
+        }
+
+        mvc.perform(get("/api/meal-plans/{id}/shortages", id).header("Authorization", authorization))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items").isEmpty())
+                .andExpect(jsonPath("$.data.totalCost").value(0))
+                .andExpect(jsonPath("$.data.costEstimationStatus").value("COMPLETE"))
+                .andExpect(jsonPath("$.data.missingPriceIngredientIds").isEmpty());
+    }
+
+    // 가격 초기값 변경은 이 테스트에서만 롤백하고 null 필드의 실제 JSON 포함 확인
+    @Test
+    @DisplayName("가격 전체 누락의 미산정 HTTP 응답과 null 필드")
+    void 가격_전체_누락의_미산정_HTTP_응답과_null_필드() throws Exception {
+        long id = 계획_생성();
+        // 생성 API는 트랜잭션 밖에서 실행하고 가격 변경과 GET 검증만 롤백 대상에 포함
+        new TransactionTemplate(transactionManager).executeWithoutResult(transaction -> {
+            transaction.setRollbackOnly();
+            jdbc.update("""
+                    DELETE FROM price_histories WHERE mapping_id IN (
+                        SELECT mapping.id FROM price_mappings mapping JOIN ingredients ingredient
+                        ON ingredient.id = mapping.ingredient_id WHERE ingredient.name IN ('양파', '달걀', '김치')
+                    )
+                    """);
+            try {
+                mvc.perform(get("/api/meal-plans/{id}/shortages", id).header("Authorization", authorization))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.data.items.length()").value(3))
+                        .andExpect(jsonPath("$.data.costEstimationStatus").value("UNAVAILABLE"))
+                        .andExpect(jsonPath("$.data.totalCost").value(0))
+                        .andExpect(jsonPath("$.data.items[0].priceInfo.price").value(nullValue()))
+                        .andExpect(jsonPath("$.data.items[0].priceInfo.baseQuantity").value(nullValue()))
+                        .andExpect(jsonPath("$.data.items[0].priceInfo.unit").value(nullValue()))
+                        .andExpect(jsonPath("$.data.items[0].priceInfo.surveyDate").value(nullValue()))
+                        .andExpect(jsonPath("$.data.items[0].priceInfo.status").value("UNAVAILABLE"))
+                        .andExpect(jsonPath("$.data.missingPriceIngredientIds.length()").value(3));
+            } catch (Exception exception) {
+                throw new AssertionError("부족 재료 HTTP 응답 검증 실패", exception);
+            }
+        });
+    }
+
+    // 소유권과 식별자 형식, 인증 부재와 종료된 세션의 기존 오류 응답 확인
+    @Test
+    @DisplayName("부족 재료 조회의 소유권과 식별자 및 인증 오류")
+    void 부족_재료_조회의_소유권과_식별자_및_인증_오류() throws Exception {
+        long id = 계획_생성();
+        mvc.perform(get("/api/meal-plans/{id}/shortages", id))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error.code").value("AUTH_ACCESS_TOKEN_INVALID"));
+        mvc.perform(get("/api/meal-plans/wrong/shortages").header("Authorization", authorization))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("REQUEST_INVALID_FORMAT"));
+        mvc.perform(get("/api/meal-plans/{id}/shortages", Long.MAX_VALUE).header("Authorization", authorization))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("MEALPLAN_NOT_FOUND"));
+        mvc.perform(get("/api/meal-plans/{id}/shortages", id).header("Authorization", 토큰(사용자())))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("MEALPLAN_NOT_FOUND"));
+        jdbc.update("DELETE FROM refresh_tokens WHERE user_id = ?", user.getId());
+        mvc.perform(get("/api/meal-plans/{id}/shortages", id).header("Authorization", authorization))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error.code").value("AUTH_ACCESS_TOKEN_INVALID"));
+    }
+
+    // 새 응답의 필드와 구매 링크 null 규칙, 기존 요청 Item과 구분된 스키마 확인
+    @Test
+    @DisplayName("부족 재료 Swagger의 경로와 응답 및 예시")
+    void 부족_재료_Swagger의_경로와_응답_및_예시() throws Exception {
+        String body = mvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        JsonNode docs = mapper.readTree(body);
+        JsonNode operation = docs.path("paths")
+                .path("/api/meal-plans/{mealPlanId}/shortages")
+                .path("get");
+        assertThat(operation.path("security").isEmpty()).isFalse();
+        assertThat(operation.has("requestBody")).isFalse();
+        for (String code : List.of("200", "400", "401", "404")) {
+            assertThat(operation.path("responses").has(code)).isTrue();
+        }
+        JsonNode content = operation.path("responses")
+                .path("200")
+                .path("content")
+                .path("application/json");
+        assertThat(content.path("schema").path("$ref").asString()).contains("MealPlanShortageResponse");
+        assertThat(content.path("examples").size()).isEqualTo(4);
+        for (var entry : content.path("examples").properties()) {
+            JsonNode value = entry.getValue().path("value");
+            JsonNode example = value.isTextual() ? mapper.readTree(value.asString()) : value;
+            assertThat(example.path("success").asBoolean()).isTrue();
+            assertThat(example.path("data").has("costEstimationStatus")).isTrue();
+            assertThat(example.path("data").has("missingPriceIngredientIds")).isTrue();
+        }
+        JsonNode schemas = docs.path("components").path("schemas");
+        JsonNode item = schemas.path("MealPlanShortageItem").path("properties");
+        for (String field : List.of("amount", "managementType", "menuNames", "priceInfo", "purchaseUrl")) {
+            assertThat(item.has(field)).isTrue();
+        }
+        assertThat(schemas.path("Item").path("properties").has("quantity")).isTrue();
+        assertThat(schemas.path("Item").path("properties").has("priceInfo")).isFalse();
     }
 
     // 실제 HTTP 생성 응답에서 계획 ID 확보
