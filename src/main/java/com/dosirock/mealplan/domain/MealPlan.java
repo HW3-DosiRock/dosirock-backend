@@ -67,7 +67,7 @@ public class MealPlan {
     @Column(name = "include_soup", nullable = false)
     private boolean includeSoup;
 
-    // AI 입력 확보 시점의 냉장고 변경 버전, 저장 직전 버전과 구분
+    // 최근 AI 제안의 입력 준비 시점에 확인한 냉장고 변경 버전
     @Column(name = "inventory_version", nullable = false)
     private long inventoryVersion;
 
@@ -118,14 +118,7 @@ public class MealPlan {
         if (weekStartDate.getDayOfWeek() != DayOfWeek.MONDAY) {
             throw new IllegalArgumentException("주간 계획의 대상 주 시작일은 월요일이어야 합니다.");
         }
-        if (inventoryVersion < 0) {
-            throw new IllegalArgumentException("생성에 사용한 재고 버전은 0 이상이어야 합니다.");
-        }
-        if (priorityIngredients == null || preferredIngredients == null
-                || priorityIngredients.stream().anyMatch(Objects::isNull)
-                || preferredIngredients.stream().anyMatch(Objects::isNull)) {
-            throw new IllegalArgumentException("추천 조건의 재료 목록과 항목은 필수입니다.");
-        }
+        validateGenerationConditions(inventoryVersion, priorityIngredients, preferredIngredients);
         this.user = user;
         this.weekStartDate = weekStartDate;
         this.status = MealPlanStatus.DRAFT;
@@ -142,8 +135,53 @@ public class MealPlan {
         }
     }
 
+    // 확정 전 계획의 추천 조건과 최근 제안에 사용한 재고 버전 변경
+    public void updateGenerationConditions(
+            boolean includeSoup,
+            long inventoryVersion,
+            Set<Ingredient> priorityIngredients,
+            Set<Ingredient> preferredIngredients
+    ) {
+        ensureDraft();
+        validateGenerationConditions(inventoryVersion, priorityIngredients, preferredIngredients);
+
+        // 기존 목록을 입력으로 받은 경우에도 값이 지워지지 않도록 변경 전 복사
+        Set<Ingredient> priority = new LinkedHashSet<>(priorityIngredients);
+        Set<Ingredient> preferred = new LinkedHashSet<>(preferredIngredients);
+        this.includeSoup = includeSoup;
+        this.inventoryVersion = inventoryVersion;
+        this.priorityIngredients.clear();
+        this.priorityIngredients.addAll(priority);
+        this.preferredIngredients.clear();
+        this.preferredIngredients.addAll(preferred);
+    }
+
+    // 계획과 하위 요일의 변경에 공통 적용하는 확정 전 상태 확인
+    void ensureDraft() {
+        if (status != MealPlanStatus.DRAFT) {
+            throw new IllegalStateException("확정된 주간 계획은 변경할 수 없습니다.");
+        }
+    }
+
+    // 생성과 다시 제안에 공통 적용하는 재고 버전과 추천 재료 검증
+    private void validateGenerationConditions(
+            long inventoryVersion,
+            Set<Ingredient> priorityIngredients,
+            Set<Ingredient> preferredIngredients
+    ) {
+        if (inventoryVersion < 0) {
+            throw new IllegalArgumentException("생성에 사용한 재고 버전은 0 이상이어야 합니다.");
+        }
+        if (priorityIngredients == null || preferredIngredients == null
+                || priorityIngredients.stream().anyMatch(Objects::isNull)
+                || preferredIngredients.stream().anyMatch(Objects::isNull)) {
+            throw new IllegalArgumentException("추천 조건의 재료 목록과 항목은 필수입니다.");
+        }
+    }
+
     // 계획에 속한 요일 구성 추가, 다른 계획 참조와 같은 요일 중복 거부
     public void addDay(MealPlanDay day) {
+        ensureDraft();
         if (day == null || day.getMealPlan() != this) {
             throw new IllegalArgumentException("요일 구성은 해당 주간 계획에 속해야 합니다.");
         }
