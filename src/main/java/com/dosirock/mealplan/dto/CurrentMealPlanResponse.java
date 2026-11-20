@@ -8,7 +8,7 @@ import java.time.LocalDate;
 
 // 이번 주 계획의 상태와 날짜, 저장된 구성 및 일일 이용 정보
 public record CurrentMealPlanResponse(
-        @Schema(description = "응답 구성 시점의 재료 보유 여부, 계획이 있으면 false여도 계획 표시")
+        @Schema(description = "응답 구성 시점의 재료 보유 여부")
         boolean hasInventory,
         @Schema(description = "계획 없음 NONE, 초안 DRAFT, 확정 CONFIRMED")
         MealPlanStatus status,
