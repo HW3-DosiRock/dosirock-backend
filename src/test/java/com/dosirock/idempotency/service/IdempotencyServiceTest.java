@@ -257,7 +257,7 @@ class IdempotencyServiceTest {
         assertThat(저장된_기록(key).getResponseBody()).isEqualTo(OTHER_BODY);
     }
 
-    // 실제 호출부와 같은 사용자 행 락 획득
+    // 실제 Service와 같은 사용자 행 락 획득
     private User 사용자_락_조회() {
         return userRepository.findByIdForUpdate(user.getId()).orElseThrow();
     }

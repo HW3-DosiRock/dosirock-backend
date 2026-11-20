@@ -53,6 +53,27 @@ class InventoryItemRepositoryTest {
     // 기존 재료와 표시 순서가 겹치지 않는 테스트용 값, 테스트 내 재료 생성마다 증가
     private short nextDisplayOrder = 900;
 
+    // 수량 0은 제외하고 양수 수량과 기본 재료 보유를 사용자별로 판정
+    @Test
+    @DisplayName("사용자별 양수 수량과 기본 재료의 보유 여부 조회")
+    void 사용자별_양수_수량과_기본_재료의_보유_여부_조회() {
+        User user = 사용자();
+        Ingredient quantity = 재료(IngredientManagementType.QUANTITY);
+        assertThat(inventoryItemRepository.existsAvailableByUserId(user.getId())).isFalse();
+        InventoryItem item = inventoryItemRepository.saveAndFlush(
+                new InventoryItem(user, quantity, BigDecimal.ONE, EXPIRATION_DATE));
+        jdbcTemplate.update("UPDATE inventory_items SET quantity = 0 WHERE id = ?", item.getId());
+        entityManager.clear();
+        assertThat(inventoryItemRepository.existsAvailableByUserId(user.getId())).isFalse();
+        jdbcTemplate.update("UPDATE inventory_items SET quantity = 1 WHERE id = ?", item.getId());
+        assertThat(inventoryItemRepository.existsAvailableByUserId(user.getId())).isTrue();
+        inventoryItemRepository.deleteById(item.getId());
+        inventoryItemRepository.flush();
+        inventoryItemRepository.saveAndFlush(new InventoryItem(user, 재료(IngredientManagementType.PRESENCE)));
+        assertThat(inventoryItemRepository.existsAvailableByUserId(user.getId())).isTrue();
+        assertThat(inventoryItemRepository.existsAvailableByUserId(사용자().getId())).isFalse();
+    }
+
     // 수량 관리 재료의 보유량과 소비기한 저장 및 재조회 검증
     @Test
     @DisplayName("수량 관리 재료 재고의 저장과 조회")

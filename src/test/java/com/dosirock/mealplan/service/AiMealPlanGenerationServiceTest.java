@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -78,6 +79,33 @@ class AiMealPlanGenerationServiceTest {
         assertThat(feedback.path("previousOutput").asString()).isEqualTo("{}");
         assertThat(feedback.path("errors").size()).isPositive();
         assertThat(data.mapper.readTree(requests.getAllValues().get(0).input()).has("validationFeedback")).isFalse();
+    }
+
+    // 상한을 넘는 사용량을 저장 가능한 결과로 반환하지 않고 피드백 재시도하는 흐름 검증
+    @Test
+    @DisplayName("필요량 상한 초과 응답의 피드백 재시도")
+    void 필요량_상한_초과_응답의_피드백_재시도() {
+        var output = data.plan(2);
+        var amount = (ObjectNode) output.path("days")
+                .path(0)
+                .path("dishes")
+                .path(0)
+                .path("ingredients")
+                .path(0);
+        amount.put("quantity", 100000);
+        when(client.generate(any(), any())).thenReturn(
+                new OpenAiResponse(output.toString(), "test-model", null),
+                validOutput()
+        );
+
+        assertThat(service.generate(data.input(2)).days()).hasSize(5);
+
+        ArgumentCaptor<OpenAiRequest> requests = ArgumentCaptor.forClass(OpenAiRequest.class);
+        verify(client, times(2)).generate(requests.capture(), any());
+        var feedback = data.mapper.readTree(requests.getAllValues().get(1).input())
+                .path("validationFeedback");
+        assertThat(feedback.path("previousOutput").asString()).isEqualTo(output.toString());
+        assertThat(feedback.path("errors").toString()).contains("99,999");
     }
 
     // 일시 오류만 같은 요청으로 추가 호출하는 기존 Client 정책 확인
@@ -237,7 +265,7 @@ class AiMealPlanGenerationServiceTest {
         verifyNoInteractions(client);
     }
 
-    // Client가 전달한 중단 실패를 호출부에서도 중단 상태로 보존 확인
+    // Client가 전달한 중단 실패를 생성 Service에서도 중단 상태로 보존 확인
     @Test
     @DisplayName("Client 중단 실패의 추가 호출 방지와 중단 상태 복원")
     void Client_중단_실패의_추가_호출_방지와_중단_상태_복원() {

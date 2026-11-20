@@ -133,6 +133,37 @@ class AiMealPlanValidationServiceTest {
         assertInvalid(input(), plan.toString(), null);
     }
 
+    // 요리와 국 및 상비 반찬의 동일한 필요량 상한과 초과 피드백 검증
+    @ParameterizedTest
+    @ValueSource(strings = {"dish", "soup", "readySide"})
+    @DisplayName("요리와 국 및 상비 반찬의 필요량 상한 검증")
+    void 요리와_국_및_상비_반찬의_필요량_상한_검증(String target) {
+        ObjectNode plan = simplePlan();
+        ObjectNode request = emptyConditions();
+        ObjectNode targetAmount;
+        if (target.equals("soup")) {
+            request.put("includeSoup", true);
+            day(plan, 0).put("type", "SOUP");
+            ObjectNode soup = dish(plan, 0).deepCopy().put("name", "양파국");
+            day(plan, 0).set("soup", soup);
+            targetAmount = (ObjectNode) soup.path("ingredients")
+                    .path(0);
+        } else if (target.equals("readySide")) {
+            ready(plan, 0, "김치");
+            targetAmount = (ObjectNode) day(plan, 0).path("readySides")
+                    .path(0);
+        } else {
+            targetAmount = amount(plan);
+        }
+        targetAmount.put("quantity", new BigDecimal("99999"));
+        assertValid(request(request), plan);
+
+        targetAmount.put("quantity", new BigDecimal("99999.1"));
+        assertInvalid(request(request), plan.toString(), "99,999");
+        targetAmount.put("quantity", new BigDecimal("100000"));
+        assertInvalid(request(request), plan.toString(), "99,999");
+    }
+
     // 허용된 개 단위 소수와 값이 같은 끝자리 0의 정상 처리 확인
     @Test
     @DisplayName("개 단위 허용 소수와 끝자리 0의 통과")

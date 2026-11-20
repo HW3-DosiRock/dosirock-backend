@@ -2,7 +2,7 @@ package com.dosirock.external.ai.dto;
 
 // 생성된 JSON 원문과 제공자가 반환한 모델 및 토큰 사용량
 public record OpenAiResponse(
-        String outputJson,    // 응답 스키마를 따르는 출력 JSON 원문, 서비스 규칙 검증은 호출부 담당
+        String outputJson,    // 응답 스키마를 따르는 출력 JSON 원문, 서비스 규칙 검증은 AiMealPlanValidationService 담당
         String model,         // 요청한 모델이 아니라 제공자가 실제 사용한 모델 이름
         TokenUsage usage      // 제공자가 보고한 토큰 사용량, 미제공 시 null
 ) {

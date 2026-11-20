@@ -2,6 +2,7 @@ package com.dosirock.mealplan.service;
 
 import com.dosirock.mealplan.service.MealPlanWeekService.WeekDates;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
@@ -11,6 +12,7 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 // Spring과 DB 없이 고정 UTC 시계로 한국 날짜와 대상 주 전환 검증
 class MealPlanWeekServiceTest {
@@ -52,6 +54,17 @@ class MealPlanWeekServiceTest {
 
         assertThat(dates.weekStartDate()).isEqualTo(weekStartDate);
         assertThat(dates.defaultSelectedDate()).isEqualTo(weekStartDate);
+    }
+
+    // 전달한 날짜 기준의 주 판정과 날짜 누락 거부 검증
+    @Test
+    @DisplayName("전달한 날짜의 주 판정과 날짜 누락 거부")
+    void 전달한_날짜의_주_판정과_날짜_누락_거부() {
+        MealPlanWeekService service = 판정기(Instant.parse("2026-11-18T02:00:00Z"));
+
+        assertThat(service.resolve(LocalDate.of(2026, 11, 21)))
+                .isEqualTo(new WeekDates(LocalDate.of(2026, 11, 23), LocalDate.of(2026, 11, 23)));
+        assertThrows(IllegalArgumentException.class, () -> service.resolve(null));
     }
 
     // 검증 기준 시각을 고정한 주간 계획 계산 Service 생성

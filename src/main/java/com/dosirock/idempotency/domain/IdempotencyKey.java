@@ -44,7 +44,7 @@ public class IdempotencyKey {
     @Column(name = "idempotency_key", nullable = false)
     private UUID idempotencyKey;
 
-    // 호출부에서 정규화한 요청 내용의 SHA-256 해시값
+    // 요청을 처리하는 Service가 정규화한 요청 내용의 SHA-256 해시값
     @Column(name = "request_hash", nullable = false, length = 64)
     private String requestHash;
 

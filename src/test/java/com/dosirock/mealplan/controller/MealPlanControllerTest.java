@@ -1,0 +1,277 @@
+package com.dosirock.mealplan.controller;
+
+import com.dosirock.auth.dto.LoginRequest;
+import com.dosirock.auth.service.AuthService;
+import com.dosirock.external.ai.exception.AiGenerationException.Reason;
+import com.dosirock.external.ai.exception.AiGenerationException;
+import com.dosirock.ingredient.repository.IngredientRepository;
+import com.dosirock.inventory.domain.InventoryItem;
+import com.dosirock.inventory.repository.InventoryItemRepository;
+import com.dosirock.mealplan.MealPlanTestData;
+import com.dosirock.mealplan.service.AiMealPlanGenerationService;
+import com.dosirock.user.domain.User;
+import com.dosirock.user.repository.UserRepository;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.nullValue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+// 실제 인증 필터와 DB를 사용하는 주간 계획 HTTP 응답과 오류 및 Swagger 검증
+@SpringBootTest(properties = {"springdoc.api-docs.enabled=true", "springdoc.swagger-ui.enabled=true"})
+@AutoConfigureMockMvc
+class MealPlanControllerTest {
+
+    private static final Instant NOW = Instant.parse("2026-11-20T02:00:00Z");
+    private static final String REQUEST = """
+            {"priorityIngredientIds":[],"preferredIngredientIds":[],"includeSoup":true}
+            """;
+
+    @Autowired
+    private MockMvc mvc;
+    @Autowired
+    private ObjectMapper mapper;
+    @Autowired
+    private AuthService authService;
+    @Autowired
+    private UserRepository userRepository;
+    @Autowired
+    private IngredientRepository ingredientRepository;
+    @Autowired
+    private InventoryItemRepository inventoryRepository;
+    @Autowired
+    private PasswordEncoder encoder;
+    @Autowired
+    private JdbcTemplate jdbc;
+    @MockitoBean
+    private Clock clock;
+    @MockitoBean
+    private AiMealPlanGenerationService generation;
+
+    private final List<Long> users = new ArrayList<>();
+    private User user;
+    private String authorization;
+
+    // 실제 로그인으로 받은 토큰과 기본 재료만 보유한 계정 준비
+    @BeforeEach
+    void 사용자와_토큰_및_기본_재료_준비() {
+        when(clock.instant()).thenReturn(NOW);
+        user = 사용자();
+        authorization = 토큰(user);
+        var salt = ingredientRepository.findAll().stream().filter(item -> item.getName().equals("소금")).findFirst().orElseThrow();
+        inventoryRepository.saveAndFlush(new InventoryItem(user, salt));
+        when(generation.generate(any())).thenAnswer(invocation -> MealPlanTestData.result(invocation.getArgument(0)));
+    }
+
+    // 이 클래스에서 생성한 사용자와 연결된 계획 및 이용 이력만 정리
+    @AfterEach
+    void 테스트_사용자_정리() {
+        for (Long id : users) {
+            jdbc.update("DELETE FROM users WHERE id = ?", id);
+        }
+    }
+
+    // 실제 생성 201부터 저장본 조회, 확정과 반복 확정 200까지의 응답 계약 검증
+    @Test
+    @DisplayName("계획 없음과 생성 및 조회, 확정의 HTTP 응답")
+    void 계획_없음과_생성_및_조회_확정의_HTTP_응답() throws Exception {
+        mvc.perform(get("/api/meal-plans/current").header("Authorization", authorization))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("NONE"))
+                .andExpect(jsonPath("$.data.plan").value(nullValue()))
+                .andExpect(jsonPath("$.data.remainingDailyCount").value(15));
+        String body = mvc.perform(post("/api/meal-plans").header("Authorization", authorization)
+                        .contentType(MediaType.APPLICATION_JSON).content(REQUEST))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.status").value("DRAFT"))
+                .andExpect(jsonPath("$.data.plan.days.length()").value(5))
+                .andExpect(jsonPath("$.data.plan.days[0].totalCookMinutes").value(17))
+                .andExpect(jsonPath("$.data.plan.days[0].soup.menuId").isNumber())
+                .andExpect(jsonPath("$.data.plan.days[0].readySides.length()").value(1))
+                .andExpect(jsonPath("$.data.remainingDailyCount").value(14))
+                .andReturn().getResponse().getContentAsString();
+        JsonNode created = mapper.readTree(body).path("data");
+        long id = created.path("plan")
+                .path("mealPlanId").asLong();
+        String found = mvc.perform(get("/api/meal-plans/current").header("Authorization", authorization))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(mapper.readTree(found).path("data")).isEqualTo(created);
+        assertThat(body).doesNotContain("\"steps\"", "\"shortages\"", "\"owned\"");
+        for (int index = 0; index < 2; index++) {
+            mvc.perform(post("/api/meal-plans/{id}/confirm", id).header("Authorization", authorization))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data").value(nullValue()));
+        }
+        mvc.perform(get("/api/meal-plans/current").header("Authorization", authorization))
+                .andExpect(jsonPath("$.data.status").value("CONFIRMED"))
+                .andExpect(jsonPath("$.data.remainingDailyCount").value(14));
+        mvc.perform(post("/api/meal-plans").header("Authorization", authorization)
+                        .contentType(MediaType.APPLICATION_JSON).content(REQUEST))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("MEALPLAN_ALREADY_EXISTS"));
+        mvc.perform(post("/api/meal-plans/{id}/confirm", id).header("Authorization", 토큰(사용자())))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("MEALPLAN_NOT_FOUND"));
+    }
+
+    // AI 최종 실패의 공개 상태와 코드 및 제공자 정보 비노출 검증
+    @ParameterizedTest
+    @CsvSource({
+            "TIMEOUT, 504, MEALPLAN_GENERATION_TIMEOUT",
+            "VALIDATION_FAILED, 502, MEALPLAN_GENERATION_FAILED",
+            "LOCAL_CAPACITY, 503, MEALPLAN_GENERATION_UNAVAILABLE",
+            "CONFIGURATION, 500, INTERNAL_SERVER_ERROR"
+    })
+    @DisplayName("AI 실패의 HTTP 상태와 공개 오류 코드")
+    void AI_실패의_HTTP_상태와_공개_오류_코드(Reason reason, int expectedStatus, String code) throws Exception {
+        doThrow(new AiGenerationException(reason)).when(generation).generate(any());
+
+        String body = mvc.perform(post("/api/meal-plans").header("Authorization", authorization)
+                        .contentType(MediaType.APPLICATION_JSON).content(REQUEST))
+                .andExpect(status().is(expectedStatus))
+                .andExpect(jsonPath("$.error.code").value(code))
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(body).doesNotContain("OpenAI", "OPENAI_API_KEY", "OPENAI_MODEL");
+        mvc.perform(get("/api/meal-plans/current").header("Authorization", authorization))
+                .andExpect(jsonPath("$.data.status").value("NONE"))
+                .andExpect(jsonPath("$.data.remainingDailyCount").value(15));
+    }
+
+    // 필터 통과 후 AI 호출 중 종료된 세션의 저장 거부와 인증 헤더 검증
+    @Test
+    @DisplayName("AI 호출 중 종료된 세션의 401과 미저장")
+    void AI_호출_중_종료된_세션의_401과_미저장() throws Exception {
+        doAnswer(invocation -> {
+            jdbc.update("DELETE FROM refresh_tokens WHERE user_id = ?", user.getId());
+            return MealPlanTestData.result(invocation.getArgument(0));
+        }).when(generation).generate(any());
+
+        mvc.perform(post("/api/meal-plans").header("Authorization", authorization)
+                        .contentType(MediaType.APPLICATION_JSON).content(REQUEST))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string("WWW-Authenticate", "Bearer error=\"invalid_token\""))
+                .andExpect(jsonPath("$.error.code").value("AUTH_ACCESS_TOKEN_INVALID"));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM meal_plans WHERE user_id = ?", Integer.class, user.getId())).isZero();
+    }
+
+    // DTO 필수값과 요소 검증의 400 응답, 유료 호출 미실행 검증
+    @ParameterizedTest
+    @ValueSource(strings = {"{\"includeSoup\":false}",
+            "{\"priorityIngredientIds\":[null],\"preferredIngredientIds\":[],\"includeSoup\":false}",
+            "{\"priorityIngredientIds\":[0],\"preferredIngredientIds\":[],\"includeSoup\":false}"})
+    @DisplayName("추천 조건 누락과 잘못된 요소의 400 거부")
+    void 추천_조건_누락과_잘못된_요소의_400_거부(String body) throws Exception {
+        mvc.perform(post("/api/meal-plans").header("Authorization", authorization)
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
+        verifyNoInteractions(generation);
+    }
+
+    // 중복 조건과 미등록 재료의 공개 오류 및 필드별 안내 검증
+    @ParameterizedTest
+    @ValueSource(strings = {"duplicate", "unknown"})
+    @DisplayName("중복 조건의 400과 미등록 재료의 404 및 필드별 안내")
+    void 중복_조건의_400과_미등록_재료의_404_및_필드별_안내(String fault) throws Exception {
+        boolean duplicate = fault.equals("duplicate");
+        String ids = duplicate ? "[1,1]" : "[9223372036854775807]";
+        String body = "{\"priorityIngredientIds\":" + ids + ",\"preferredIngredientIds\":[],\"includeSoup\":false}";
+
+        mvc.perform(post("/api/meal-plans").header("Authorization", authorization)
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().is(duplicate ? 400 : 404))
+                .andExpect(jsonPath("$.error.code").value(duplicate ? "VALIDATION_ERROR" : "INGREDIENT_NOT_FOUND"))
+                .andExpect(jsonPath("$.error.details.priorityIngredientIds").isString());
+        verifyNoInteractions(generation);
+    }
+
+    // 실제 API에서 일일 한도 오류와 초기화 시각의 JSON 형식 검증
+    @Test
+    @DisplayName("일일 한도의 429와 초기화 시각")
+    void 일일_한도의_429와_초기화_시각() throws Exception {
+        jdbc.update("INSERT INTO meal_plan_usage_counts (user_id, usage_date, scope, success_count) VALUES (?, DATE '2026-11-20', 'TOTAL', 15)", user.getId());
+
+        mvc.perform(post("/api/meal-plans").header("Authorization", authorization)
+                        .contentType(MediaType.APPLICATION_JSON).content(REQUEST))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.error.code").value("MEALPLAN_DAILY_LIMIT_EXCEEDED"))
+                .andExpect(jsonPath("$.error.details.resetsAt").value("2026-11-20T15:00:00Z"));
+        verifyNoInteractions(generation);
+    }
+
+    // 모든 실제 주간 계획 경로의 인증 없는 요청 거부
+    @Test
+    @DisplayName("조회와 생성 및 확정의 미인증 요청 거부")
+    void 조회와_생성_및_확정의_미인증_요청_거부() throws Exception {
+        mvc.perform(get("/api/meal-plans/current")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/meal-plans").contentType(MediaType.APPLICATION_JSON).content(REQUEST)).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/meal-plans/1/confirm")).andExpect(status().isUnauthorized());
+    }
+
+    // 생성 성공 코드와 상태값, 오류와 응답 필드 및 인증 표시의 실제 OpenAPI 결과 검증
+    @Test
+    @DisplayName("주간 계획 Swagger의 성공과 오류 및 응답 스키마")
+    void 주간_계획_Swagger의_성공과_오류_및_응답_스키마() throws Exception {
+        String body = mvc.perform(get("/v3/api-docs")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        JsonNode docs = mapper.readTree(body);
+        JsonNode create = docs.path("paths")
+                .path("/api/meal-plans")
+                .path("post");
+        assertThat(create.path("security").isEmpty()).isFalse();
+        for (String code : List.of("201", "400", "401", "404", "409", "429", "500", "502", "503", "504")) {
+            assertThat(create.path("responses").has(code)).isTrue();
+        }
+        assertThat(docs.path("paths").has("/api/meal-plans/{mealPlanId}/confirm")).isTrue();
+        assertThat(body).doesNotContain("\"GENERATING\"", "\"READY\"", "\"shortages\"", "\"steps\"");
+        assertThat(body).contains("remainingDailyCount", "resetsAt", "mealPlanId", "menuId", "readySides");
+    }
+
+    // 로그인 가능한 테스트 사용자 생성과 정리 대상 추적
+    private User 사용자() {
+        User created = userRepository.saveAndFlush(new User(
+                "mealplan-api-" + UUID.randomUUID() + "@example.com",
+                encoder.encode("Dosirock12!"),
+                "계획테스트",
+                NOW
+        ));
+        users.add(created.getId());
+        return created;
+    }
+
+    // 기존 로그인 기능을 통한 실제 Access 토큰 발급
+    private String 토큰(User target) {
+        return "Bearer " + authService.login(new LoginRequest(target.getEmail(), "Dosirock12!")).accessToken();
+    }
+}

@@ -1,0 +1,147 @@
+package com.dosirock.mealplan.service;
+
+import com.dosirock.external.ai.exception.AiGenerationException.Reason;
+import com.dosirock.external.ai.exception.AiGenerationException;
+import com.dosirock.global.exception.BusinessException;
+import com.dosirock.global.exception.ErrorCode;
+import com.dosirock.mealplan.domain.MealPlanStatus;
+import com.dosirock.mealplan.dto.AiMealPlanRequest;
+import com.dosirock.mealplan.dto.AiMealPlanResponse;
+import com.dosirock.mealplan.dto.CreateMealPlanRequest;
+import com.dosirock.mealplan.dto.CurrentMealPlanResponse;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+// DB와 유료 AI 호출 없이 생성 연결과 오류 변환 및 사용자별 진행 관리 검증
+class MealPlanServiceTest {
+
+    private final MealPlanStorageService storage = mock(MealPlanStorageService.class);
+    private final AiMealPlanGenerationService generation = mock(AiMealPlanGenerationService.class);
+    private final MealPlanService service = new MealPlanService(storage, generation);
+    private final UUID session = UUID.randomUUID();
+    private final CreateMealPlanRequest request = new CreateMealPlanRequest(List.of(), List.of(), false);
+    private final AiMealPlanRequest input = new AiMealPlanRequest(
+            LocalDate.of(2026, 11, 16),
+            1,
+            List.of(),
+            List.of(),
+            List.of(),
+            List.of(),
+            false
+    );
+    private final MealPlanStorageService.GenerationSnapshot snapshot = new MealPlanStorageService.GenerationSnapshot(input, 3);
+    private final AiMealPlanResponse generated = new AiMealPlanResponse(input.weekStartDate(), 1, List.of());
+
+    // 입력과 생성 결과를 변경하지 않고 저장까지 전달하는 흐름 검증
+    @Test
+    @DisplayName("입력 확보와 AI 생성 및 저장 연결")
+    void 입력_확보와_AI_생성_및_저장_연결() {
+        when(storage.prepare(1L, session, request)).thenReturn(snapshot);
+        when(generation.generate(input)).thenReturn(generated);
+        when(storage.save(1L, session, snapshot, generated)).thenReturn(response());
+
+        assertThat(service.create(1L, session, request)).isEqualTo(response());
+
+        verify(storage).save(1L, session, snapshot, generated);
+    }
+
+    // 내부 원인 14개 모두 공개 오류로 변환하고 재요청이 가능한 진행 상태 복구 검증
+    @ParameterizedTest
+    @EnumSource(Reason.class)
+    @DisplayName("AI 최종 실패의 공개 오류 변환과 진행 해제")
+    void AI_최종_실패의_공개_오류_변환과_진행_해제(Reason reason) {
+        when(storage.prepare(1L, session, request)).thenReturn(snapshot);
+        when(generation.generate(input)).thenThrow(new AiGenerationException(reason)).thenReturn(generated);
+        ErrorCode expected = switch (reason) {
+            case TIMEOUT -> ErrorCode.MEALPLAN_GENERATION_TIMEOUT;
+            case SERVER_ERROR, NETWORK_ERROR, RATE_LIMITED, LOCAL_CAPACITY, INTERRUPTED -> ErrorCode.MEALPLAN_GENERATION_UNAVAILABLE;
+            case VALIDATION_FAILED, INVALID_RESPONSE, REFUSAL, INCOMPLETE -> ErrorCode.MEALPLAN_GENERATION_FAILED;
+            default -> ErrorCode.INTERNAL_SERVER_ERROR;
+        };
+
+        BusinessException exception = assertThrows(BusinessException.class, () -> service.create(1L, session, request));
+
+        assertThat(exception.getErrorCode()).isEqualTo(expected);
+        assertThat(exception.getMessage()).isEqualTo(expected.getMessage());
+        assertThat(exception.getDetails()).isNull();
+        verify(storage, never()).save(any(), any(), any(), any());
+        service.create(1L, session, request);
+        verify(storage).save(1L, session, snapshot, generated);
+    }
+
+    // 저장 예외가 나도 다음 생성 요청을 영구 차단하지 않는지 검증
+    @Test
+    @DisplayName("저장 실패 후 생성 진행 해제")
+    void 저장_실패_후_생성_진행_해제() {
+        when(storage.prepare(1L, session, request)).thenReturn(snapshot);
+        when(generation.generate(input)).thenReturn(generated);
+        when(storage.save(1L, session, snapshot, generated)).thenThrow(new IllegalStateException()).thenReturn(response());
+
+        assertThrows(IllegalStateException.class, () -> service.create(1L, session, request));
+        assertThat(service.create(1L, session, request)).isEqualTo(response());
+    }
+
+    // 같은 사용자의 두 번째 요청만 차단하고 다른 사용자의 생성은 허용
+    @Test
+    @DisplayName("동일 사용자 중복 생성 차단과 다른 사용자 독립 처리")
+    void 동일_사용자_중복_생성_차단과_다른_사용자_독립_처리() throws Exception {
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        var executor = Executors.newSingleThreadExecutor();
+        when(storage.prepare(eq(1L), any(), any())).thenReturn(snapshot);
+        when(storage.prepare(eq(2L), any(), any())).thenReturn(snapshot);
+        when(generation.generate(input)).thenAnswer(invocation -> {
+            started.countDown();
+            if (!release.await(5, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("테스트 대기 초과");
+            }
+            return generated;
+        });
+        try {
+            var first = executor.submit(() -> service.create(1L, session, request));
+            assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+            BusinessException exception = assertThrows(BusinessException.class, () -> service.create(1L, session, request));
+            assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.MEALPLAN_GENERATION_IN_PROGRESS);
+            release.countDown();
+            first.get(5, TimeUnit.SECONDS);
+            service.create(2L, session, request);
+            verify(storage).prepare(1L, session, request);
+            verify(storage).prepare(2L, session, request);
+        } finally {
+            release.countDown();
+            executor.shutdownNow();
+        }
+    }
+
+    // 흐름 연결 테스트에서 사용할 저장 응답
+    private CurrentMealPlanResponse response() {
+        return new CurrentMealPlanResponse(
+                false,
+                MealPlanStatus.DRAFT,
+                input.weekStartDate(),
+                input.weekStartDate(),
+                null,
+                14,
+                Instant.parse("2026-11-16T15:00:00Z")
+        );
+    }
+}
