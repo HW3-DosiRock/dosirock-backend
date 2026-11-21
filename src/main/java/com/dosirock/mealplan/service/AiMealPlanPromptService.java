@@ -173,28 +173,6 @@ public class AiMealPlanPromptService {
         );
     }
 
-    // 완성된 최초 요청에 직전 출력과 검증 오류를 추가한 재요청 구성
-    public OpenAiRequest createRetryRequest(
-            OpenAiRequest original,
-            String previousOutput,
-            List<String> errors
-    ) {
-        if (original == null || previousOutput == null || errors == null || errors.isEmpty()) {
-            throw new IllegalArgumentException("최초 요청과 직전 출력 및 검증 오류는 필수입니다.");
-        }
-        // 최초 입력의 사본에 피드백 추가, 지침과 응답 스키마 유지
-        ObjectNode input = (ObjectNode) mapper.readTree(original.input());
-        ObjectNode feedback = input.putObject("validationFeedback");
-        feedback.put("previousOutput", previousOutput);
-        feedback.set("errors", mapper.valueToTree(errors));
-        return new OpenAiRequest(
-                original.instructions(),
-                mapper.writeValueAsString(input),
-                original.schemaName(),
-                original.schema()
-        );
-    }
-
     // 실행 파일에 포함된 AI 프롬프트와 JSON 파일을 UTF-8로 읽기, 파일이 없으면 애플리케이션 시작 실패
     private String resource(String name) {
         try (var stream = new ClassPathResource("ai/" + name).getInputStream()) {

@@ -158,7 +158,8 @@ class IngredientControllerTest {
         assertThat(tags.indexOf("재료")).isEqualTo(tags.indexOf("마이페이지") + 1);
         assertThat(tags.indexOf("냉장고")).isEqualTo(tags.indexOf("재료") + 1);
         assertThat(tags.indexOf("주간 계획")).isEqualTo(tags.indexOf("냉장고") + 1);
-        assertThat(tags.indexOf("헬스 체크")).isEqualTo(tags.indexOf("주간 계획") + 1);
+        assertThat(tags.indexOf("레시피")).isEqualTo(tags.indexOf("주간 계획") + 1);
+        assertThat(tags.indexOf("헬스 체크")).isEqualTo(tags.indexOf("레시피") + 1);
 
         JsonNode successContent = operation
                 .path("responses")

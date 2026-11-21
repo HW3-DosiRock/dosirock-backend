@@ -285,7 +285,15 @@ class MealPlanControllerTest {
         }
         assertThat(body).contains("remainingWeeklyResuggestionCount", "remainingResuggestionCount",
                 "MEALPLAN_CONCURRENTLY_MODIFIED", "MEALPLAN_ALREADY_CONFIRMED", "MEALPLAN_RESUGGESTION_LIMIT_EXCEEDED");
-        assertThat(body).doesNotContain("\"GENERATING\"", "\"READY\"", "\"shortages\"", "\"steps\"");
+        assertThat(body).doesNotContain("\"GENERATING\"", "\"READY\"");
+        // 주간 계획 응답에는 상세 조리 단계와 부족 재료 목록을 포함하지 않음
+        for (String schemaName : List.of("CurrentMealPlanResponse", "MealPlanResponse", "DayPlan", "Menu", "MenuIngredient")) {
+            JsonNode schema = docs.path("components")
+                    .path("schemas")
+                    .path(schemaName);
+            assertThat(schema.isMissingNode()).as(schemaName).isFalse();
+            assertThat(schema.toString()).doesNotContain("\"shortages\"", "\"steps\"");
+        }
         assertThat(body).contains("remainingDailyCount", "resetsAt", "mealPlanId", "menuId", "readySides");
         JsonNode day = docs.path("paths")
                 .path("/api/meal-plans/{mealPlanId}/days/{dayOfWeek}/regenerate")

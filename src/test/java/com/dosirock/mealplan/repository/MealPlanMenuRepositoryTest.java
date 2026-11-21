@@ -365,6 +365,25 @@ class MealPlanMenuRepositoryTest {
         assertThat(found.getIngredients().get(0).getQuantity()).isEqualByComparingTo("99999");
     }
 
+    // 메뉴와 소유자를 함께 조회하고 다른 사용자와 없는 메뉴는 조회에서 제외
+    @Test
+    @DisplayName("소유 메뉴와 재료 조회 및 다른 사용자 분리")
+    void 소유_메뉴와_재료_조회_및_다른_사용자_분리() {
+        MealPlanMenu menu = 저장한_메뉴();
+        Long userId = menu.getDay().getMealPlan().getUser().getId();
+        entityManager.clear();
+
+        var found = mealPlanMenuRepository.findWithIngredientsByIdAndUserId(menu.getId(), userId).orElseThrow();
+
+        assertThat(found.getName()).isEqualTo("양파볶음");
+        assertThat(found.getIngredients()).singleElement().satisfies(amount -> {
+            assertThat(amount.getIngredient().getName()).isEqualTo("양파");
+            assertThat(amount.getQuantity()).isEqualByComparingTo("30");
+        });
+        assertThat(mealPlanMenuRepository.findWithIngredientsByIdAndUserId(menu.getId(), Long.MAX_VALUE)).isEmpty();
+        assertThat(mealPlanMenuRepository.findWithIngredientsByIdAndUserId(Long.MAX_VALUE, userId)).isEmpty();
+    }
+
     // 제약 검증의 기준 메뉴 저장
     private MealPlanMenu 저장한_메뉴() {
         MealPlanDay day = 요일();
