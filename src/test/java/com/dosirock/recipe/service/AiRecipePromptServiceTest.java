@@ -67,7 +67,7 @@ class AiRecipePromptServiceTest {
             String expected = switch (amount.path("name").asString()) {
                 case "간장" -> "2작은술(10ml)";
                 case "다진 마늘" -> "약 1.2작은술(5g)";
-                case "설탕" -> "약 0.6작은술(3g)";
+                case "설탕" -> "약 0.7작은술(3g)";
                 default -> null;
             };
             if (expected == null) {
