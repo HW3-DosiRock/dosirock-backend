@@ -56,6 +56,45 @@ class AiRecipePromptServiceTest {
         assertThat(request.schemaName()).isEqualTo("recipe");
     }
 
+    // 환산 가능한 양념에만 서버가 계산한 안내를 넣고 재료 수량과 단위를 유지하는지 검증
+    @Test
+    @DisplayName("양념별 계량 안내 전달과 일반 재료의 안내 생략")
+    void 양념별_계량_안내_전달과_일반_재료의_안내_생략() {
+        var request = data.prompt.createRequest(data.input("meat"));
+        JsonNode amounts = data.mapper.readTree(request.input()).path("ingredients");
+
+        for (JsonNode amount : amounts) {
+            String expected = switch (amount.path("name").asString()) {
+                case "간장" -> "2작은술(10ml)";
+                case "다진 마늘" -> "약 1.2작은술(5g)";
+                case "설탕" -> "약 0.6작은술(3g)";
+                default -> null;
+            };
+            if (expected == null) {
+                assertThat(amount.has("measurementHint")).isFalse();
+            } else {
+                assertThat(amount.path("measurementHint").asString()).isEqualTo(expected);
+            }
+        }
+    }
+
+    // 깨의 기준 수량은 유지하고 숟가락 안내를 별도로 만들지 않는지 검증
+    @Test
+    @DisplayName("깨의 g 수량 유지와 숟가락 안내 생략")
+    void 깨의_g_수량_유지와_숟가락_안내_생략() {
+        var request = data.prompt.createRequest(data.input("vegetable"));
+        JsonNode amounts = data.mapper.readTree(request.input()).path("ingredients");
+        var sesame = amounts.valueStream()
+                .filter(amount -> amount.path("name").asString().equals("깨"))
+                .findFirst()
+                .orElseThrow();
+
+        assertThat(sesame.path("quantity").decimalValue()).isEqualByComparingTo("2");
+        assertThat(sesame.path("unit").asString()).isEqualTo("g");
+        assertThat(sesame.has("measurementHint")).isFalse();
+        assertThat(request.instructions()).contains("'깨를 뿌린다'처럼 안내할 수 있다");
+    }
+
     // 메뉴별 허용 ID 변경이 이전 요청이나 기본 응답 형식에 남지 않는지 검증
     @Test
     @DisplayName("메뉴별 허용 재료 ID와 요청 간 응답 형식 독립")
@@ -109,6 +148,10 @@ class AiRecipePromptServiceTest {
                 "덮밥, 볶음밥과 비빔밥",
                 "'-한다'체",
                 "큰술과 작은술로 임의 환산하지 않는다",
+                "전달받은 문구를 그대로 사용한다",
+                "계량 안내와 기준 수량을 함께 표시한다",
+                "measurementHint는 해당 재료의 전체 사용량",
+                "깨는 숟가락으로 환산하지 않는다",
                 "중심온도 75℃ 이상에서 1분 이상",
                 "validationFeedback",
                 "previousOutput"

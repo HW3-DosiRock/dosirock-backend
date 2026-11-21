@@ -508,7 +508,7 @@
             "type": "ONE",
             "dishes": [
               {
-                "name": "닭고기 콩나물 팽이버섯 간장덮밥",
+                "name": "닭고기덮밥",
                 "estimatedMinutes": 25,
                 "ingredients": [
                   {
@@ -1114,7 +1114,7 @@
             "type": "SIDE",
             "dishes": [
               {
-                "name": "새우젓 달걀찜",
+                "name": "달걀찜",
                 "estimatedMinutes": 15,
                 "ingredients": [
                   {
@@ -1234,7 +1234,7 @@
             "type": "SIDE",
             "dishes": [
               {
-                "name": "양배추찜 된장양념",
+                "name": "양배추찜",
                 "estimatedMinutes": 20,
                 "ingredients": [
                   {

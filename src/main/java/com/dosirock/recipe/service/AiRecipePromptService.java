@@ -11,7 +11,7 @@ import tools.jackson.databind.node.ObjectNode;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
-// 저장된 메뉴의 재료와 상품 범위를 전달하는 상세 조리법 AI 요청 구성
+// 저장된 메뉴의 재료와 상품 범위 및 계량 안내를 전달하는 상세 조리법 AI 요청 구성
 @Service
 public class AiRecipePromptService {
 
@@ -19,6 +19,8 @@ public class AiRecipePromptService {
     private final ObjectMapper mapper;
     // 외부 호출 전 메뉴 입력의 필수값과 재료 기준 확인
     private final AiRecipeValidationService validation;
+    // 양념의 숟가락 계량과 기준 수량을 함께 표시하는 안내
+    private final RecipeMeasurementService measurement;
     // 메뉴가 바뀌어도 같은 조리 원칙을 적용할 지침
     private final String instructions;
     // 요청마다 복사해 허용 재료 ID를 반영할 기본 응답 형식
@@ -27,9 +29,14 @@ public class AiRecipePromptService {
     private final JsonNode productScopes;
 
     // 생성자: 실행 파일에 포함된 프롬프트와 JSON 파일을 UTF-8로 읽기
-    public AiRecipePromptService(ObjectMapper mapper, AiRecipeValidationService validation) {
+    public AiRecipePromptService(
+            ObjectMapper mapper,
+            AiRecipeValidationService validation,
+            RecipeMeasurementService measurement
+    ) {
         this.mapper = mapper;
         this.validation = validation;
+        this.measurement = measurement;
         this.instructions = resource("recipe-prompt.txt");
         this.schema = mapper.readTree(resource("recipe-response.schema.json"));
         this.productScopes = mapper.readTree(resource("ingredient-product-scopes.json"));
@@ -49,6 +56,15 @@ public class AiRecipePromptService {
             amount.put("name", ingredient.name());
             amount.put("quantity", ingredient.quantity());
             amount.put("unit", ingredient.unit());
+            // 재료별 환산 기준과 기존 수량으로 계산한 계량 안내만 추가
+            String hint = measurement.measurementHint(
+                    ingredient.name(),
+                    ingredient.quantity(),
+                    ingredient.unit()
+            );
+            if (hint != null) {
+                amount.put("measurementHint", hint);
+            }
             if (productScopes.has(ingredient.name())) {
                 amount.set("productScope", productScopes.path(ingredient.name()));
             }

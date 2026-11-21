@@ -1,0 +1,25 @@
+{
+  "basis": "계량스푼 1큰술 15ml, 1작은술 5ml. 재료별 무게는 사용자가 제공한 근사값이며 작은술은 큰술의 3분의 1로 계산.",
+  "volumeSource": "https://www.nist.gov/pml/owm/metric-si/metric-kitchen/metric-kitchen-cooking-measurement-equivalencies",
+  "ingredients": [
+    { "name": "다진 마늘", "unit": "g", "quantityPerTablespoon": 13 },
+    { "name": "소금", "unit": "g", "quantityPerTablespoon": 19, "condition": "고운 정제소금 기준" },
+    { "name": "조미료", "unit": "g", "quantityPerTablespoon": 13, "condition": "미원 기준" },
+    { "name": "설탕", "unit": "g", "quantityPerTablespoon": 14, "condition": "백설탕 기준" },
+    { "name": "굴소스", "unit": "g", "quantityPerTablespoon": 19 },
+    { "name": "참치액젓", "unit": "g", "quantityPerTablespoon": 17 },
+    { "name": "멸치액젓", "unit": "g", "quantityPerTablespoon": 18 },
+    { "name": "고춧가루", "unit": "g", "quantityPerTablespoon": 8 },
+    { "name": "고추장", "unit": "g", "quantityPerTablespoon": 21 },
+    { "name": "된장", "unit": "g", "quantityPerTablespoon": 20 },
+    { "name": "새우젓", "unit": "g", "quantityPerTablespoon": 19, "condition": "건더기와 국물을 함께 계량" },
+    { "name": "간장", "unit": "ml", "quantityPerTablespoon": 15 },
+    { "name": "미림(맛술)", "unit": "ml", "quantityPerTablespoon": 15 },
+    {
+      "name": "깨",
+      "unit": "g",
+      "quantityPerTablespoon": null,
+      "condition": "숟가락 환산 없이 g 기준 유지, 조리 문장에서는 뿌리는 동작으로 안내 가능"
+    }
+  ]
+}

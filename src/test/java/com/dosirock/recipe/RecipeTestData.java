@@ -3,6 +3,7 @@ package com.dosirock.recipe;
 import com.dosirock.recipe.dto.AiRecipeRequest;
 import com.dosirock.recipe.service.AiRecipePromptService;
 import com.dosirock.recipe.service.AiRecipeValidationService;
+import com.dosirock.recipe.service.RecipeMeasurementService;
 import jakarta.validation.Validation;
 import jakarta.validation.ValidatorFactory;
 import tools.jackson.databind.JsonNode;
@@ -18,7 +19,11 @@ public final class RecipeTestData implements AutoCloseable {
     public final JsonMapper mapper = JsonMapper.builder().build();
     private final ValidatorFactory factory = Validation.buildDefaultValidatorFactory();
     public final AiRecipeValidationService validation = new AiRecipeValidationService(factory.getValidator(), mapper);
-    public final AiRecipePromptService prompt = new AiRecipePromptService(mapper, validation);
+    public final AiRecipePromptService prompt = new AiRecipePromptService(
+            mapper,
+            validation,
+            new RecipeMeasurementService(mapper)
+    );
     private final JsonNode cases;
 
     // 생성자: 인증 정보가 없는 고정 메뉴 입력과 조리 단계 읽기
