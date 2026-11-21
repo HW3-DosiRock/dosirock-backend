@@ -110,6 +110,21 @@ public enum ErrorCode {
     // 형식 또는 서비스 검증을 충족하는 AI 결과 생성 실패
     MEALPLAN_GENERATION_FAILED(HttpStatus.BAD_GATEWAY, "제안을 완성하지 못했습니다. 다시 시도해 주세요."),
 
+    // 소유 메뉴 부재 또는 생성 중 메뉴 삭제
+    MEALPLAN_MENU_NOT_FOUND(HttpStatus.NOT_FOUND, "메뉴를 찾을 수 없습니다."),
+
+    // 같은 메뉴의 상세 레시피 생성 진행 중
+    RECIPE_GENERATION_IN_PROGRESS(HttpStatus.CONFLICT, "레시피를 생성하고 있습니다. 잠시 기다려 주세요."),
+
+    // 유효한 상세 조리법 생성 실패 또는 작성 불가
+    RECIPE_GENERATION_FAILED(HttpStatus.BAD_GATEWAY, "레시피를 완성하지 못했습니다. 다시 시도해 주세요."),
+
+    // 상세 조리법 생성의 일시적 이용 불가
+    RECIPE_GENERATION_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "일시적으로 레시피를 생성할 수 없습니다. 잠시 후 다시 시도해 주세요."),
+
+    // 상세 조리법 생성의 전체 제한시간 초과
+    RECIPE_GENERATION_TIMEOUT(HttpStatus.GATEWAY_TIMEOUT, "생성 시간이 초과됐습니다. 다시 시도해 주세요."),
+
     // 반환값 검증 실패 또는 예상하지 못한 서버 오류
     INTERNAL_SERVER_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버 오류가 발생했습니다.");
 
