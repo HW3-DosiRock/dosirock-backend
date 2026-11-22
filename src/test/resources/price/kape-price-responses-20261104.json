@@ -1,0 +1,575 @@
+[
+  {
+    "date": "20261104",
+    "judgeKind": "4304",
+    "itemCode": "25",
+    "items": [
+      {
+        "surveyDate": "평년",
+        "judgeKind": "4304",
+        "itemCode": "25",
+        "itemName": "앞다리",
+        "gradeName": "구분없음",
+        "unit": "원/100g",
+        "price": "1407"
+      }
+    ]
+  },
+  {
+    "date": "20261104",
+    "judgeKind": "4304",
+    "itemCode": "27",
+    "items": [
+      {
+        "surveyDate": "평년",
+        "judgeKind": "4304",
+        "itemCode": "27",
+        "itemName": "삼겹살",
+        "gradeName": "구분없음",
+        "unit": "원/100g",
+        "price": "2622"
+      }
+    ]
+  },
+  {
+    "date": "20261104",
+    "judgeKind": "4304",
+    "itemCode": "68",
+    "items": [
+      {
+        "surveyDate": "평년",
+        "judgeKind": "4304",
+        "itemCode": "68",
+        "itemName": "목심",
+        "gradeName": "구분없음",
+        "unit": "원/100g",
+        "price": "2471"
+      }
+    ]
+  },
+  {
+    "date": "20261104",
+    "judgeKind": "4401",
+    "itemCode": "62",
+    "items": [
+      {
+        "surveyDate": "평년",
+        "judgeKind": "4401",
+        "itemCode": "62",
+        "itemName": "척아이롤(냉장)",
+        "gradeName": "미국산",
+        "unit": "원/100g",
+        "price": "3374"
+      },
+      {
+        "surveyDate": "평년",
+        "judgeKind": "4401",
+        "itemCode": "62",
+        "itemName": "척아이롤(냉장)",
+        "gradeName": "호주산",
+        "unit": "원/100g",
+        "price": "2702"
+      }
+    ]
+  },
+  {
+    "date": "20261104",
+    "judgeKind": "4402",
+    "itemCode": "27",
+    "items": [
+      {
+        "surveyDate": "평년",
+        "judgeKind": "4402",
+        "itemCode": "27",
+        "itemName": "삼겹살",
+        "gradeName": "구분없음",
+        "unit": "원/100g",
+        "price": "1488"
+      }
+    ]
+  },
+  {
+    "date": "20261104",
+    "judgeKind": "9901",
+    "itemCode": "99",
+    "items": [
+      {
+        "surveyDate": "평년",
+        "judgeKind": "9901",
+        "itemCode": "99",
+        "itemName": "육계(kg)",
+        "gradeName": "구분없음",
+        "unit": "원/Kg",
+        "price": "5565"
+      }
+    ]
+  },
+  {
+    "date": "20261104",
+    "judgeKind": "9903",
+    "itemCode": "23",
+    "items": [
+      {
+        "surveyDate": "평년",
+        "judgeKind": "9903",
+        "itemCode": "23",
+        "itemName": "XL30구",
+        "gradeName": "일반란",
+        "unit": "원/30구",
+        "price": "6466"
+      }
+    ]
+  },
+  {
+    "date": "20261104",
+    "judgeKind": "9908",
+    "itemCode": "01",
+    "items": [
+      {
+        "surveyDate": "평년",
+        "judgeKind": "9908",
+        "itemCode": "01",
+        "itemName": "흰우유",
+        "gradeName": "구분없음",
+        "unit": "원/1L",
+        "price": "2891"
+      }
+    ]
+  },
+  {
+    "date": "20261103",
+    "judgeKind": "4304",
+    "itemCode": "25",
+    "items": [
+      {
+        "surveyDate": "20261103",
+        "judgeKind": "4304",
+        "itemCode": "25",
+        "itemName": "앞다리",
+        "gradeName": "구분없음",
+        "unit": "원/100g",
+        "price": "1643"
+      },
+      {
+        "surveyDate": "평년",
+        "judgeKind": "4304",
+        "itemCode": "25",
+        "itemName": "앞다리",
+        "gradeName": "구분없음",
+        "unit": "원/100g",
+        "price": "1407"
+      }
+    ]
+  },
+  {
+    "date": "20261103",
+    "judgeKind": "4304",
+    "itemCode": "27",
+    "items": [
+      {
+        "surveyDate": "20261103",
+        "judgeKind": "4304",
+        "itemCode": "27",
+        "itemName": "삼겹살",
+        "gradeName": "구분없음",
+        "unit": "원/100g",
+        "price": "2992"
+      },
+      {
+        "surveyDate": "평년",
+        "judgeKind": "4304",
+        "itemCode": "27",
+        "itemName": "삼겹살",
+        "gradeName": "구분없음",
+        "unit": "원/100g",
+        "price": "2617"
+      }
+    ]
+  },
+  {
+    "date": "20261103",
+    "judgeKind": "4304",
+    "itemCode": "68",
+    "items": [
+      {
+        "surveyDate": "20261103",
+        "judgeKind": "4304",
+        "itemCode": "68",
+        "itemName": "목심",
+        "gradeName": "구분없음",
+        "unit": "원/100g",
+        "price": "2787"
+      },
+      {
+        "surveyDate": "평년",
+        "judgeKind": "4304",
+        "itemCode": "68",
+        "itemName": "목심",
+        "gradeName": "구분없음",
+        "unit": "원/100g",
+        "price": "2470"
+      }
+    ]
+  },
+  {
+    "date": "20261103",
+    "judgeKind": "4401",
+    "itemCode": "62",
+    "items": [
+      {
+        "surveyDate": "20261103",
+        "judgeKind": "4401",
+        "itemCode": "62",
+        "itemName": "척아이롤(냉장)",
+        "gradeName": "미국산",
+        "unit": "원/100g",
+        "price": "4051"
+      },
+      {
+        "surveyDate": "20261103",
+        "judgeKind": "4401",
+        "itemCode": "62",
+        "itemName": "척아이롤(냉장)",
+        "gradeName": "호주산",
+        "unit": "원/100g",
+        "price": "4007"
+      },
+      {
+        "surveyDate": "평년",
+        "judgeKind": "4401",
+        "itemCode": "62",
+        "itemName": "척아이롤(냉장)",
+        "gradeName": "미국산",
+        "unit": "원/100g",
+        "price": "3371"
+      },
+      {
+        "surveyDate": "평년",
+        "judgeKind": "4401",
+        "itemCode": "62",
+        "itemName": "척아이롤(냉장)",
+        "gradeName": "호주산",
+        "unit": "원/100g",
+        "price": "2732"
+      }
+    ]
+  },
+  {
+    "date": "20261103",
+    "judgeKind": "4402",
+    "itemCode": "27",
+    "items": [
+      {
+        "surveyDate": "20261103",
+        "judgeKind": "4402",
+        "itemCode": "27",
+        "itemName": "삼겹살",
+        "gradeName": "구분없음",
+        "unit": "원/100g",
+        "price": "1521"
+      },
+      {
+        "surveyDate": "평년",
+        "judgeKind": "4402",
+        "itemCode": "27",
+        "itemName": "삼겹살",
+        "gradeName": "구분없음",
+        "unit": "원/100g",
+        "price": "1485"
+      }
+    ]
+  },
+  {
+    "date": "20261103",
+    "judgeKind": "9901",
+    "itemCode": "99",
+    "items": [
+      {
+        "surveyDate": "20261103",
+        "judgeKind": "9901",
+        "itemCode": "99",
+        "itemName": "육계(kg)",
+        "gradeName": "구분없음",
+        "unit": "원/Kg",
+        "price": "5659"
+      },
+      {
+        "surveyDate": "평년",
+        "judgeKind": "9901",
+        "itemCode": "99",
+        "itemName": "육계(kg)",
+        "gradeName": "구분없음",
+        "unit": "원/Kg",
+        "price": "5557"
+      }
+    ]
+  },
+  {
+    "date": "20261103",
+    "judgeKind": "9903",
+    "itemCode": "23",
+    "items": [
+      {
+        "surveyDate": "20261103",
+        "judgeKind": "9903",
+        "itemCode": "23",
+        "itemName": "XL30구",
+        "gradeName": "일반란",
+        "unit": "원/30구",
+        "price": "6998"
+      },
+      {
+        "surveyDate": "평년",
+        "judgeKind": "9903",
+        "itemCode": "23",
+        "itemName": "XL30구",
+        "gradeName": "일반란",
+        "unit": "원/30구",
+        "price": "6457"
+      }
+    ]
+  },
+  {
+    "date": "20261103",
+    "judgeKind": "9908",
+    "itemCode": "01",
+    "items": [
+      {
+        "surveyDate": "20261103",
+        "judgeKind": "9908",
+        "itemCode": "01",
+        "itemName": "흰우유",
+        "gradeName": "구분없음",
+        "unit": "원/1L",
+        "price": "2987"
+      },
+      {
+        "surveyDate": "평년",
+        "judgeKind": "9908",
+        "itemCode": "01",
+        "itemName": "흰우유",
+        "gradeName": "구분없음",
+        "unit": "원/1L",
+        "price": "2890"
+      }
+    ]
+  },
+  {
+    "date": "20261027",
+    "judgeKind": "4304",
+    "itemCode": "25",
+    "items": [
+      {
+        "surveyDate": "20261027",
+        "judgeKind": "4304",
+        "itemCode": "25",
+        "itemName": "앞다리",
+        "gradeName": "구분없음",
+        "unit": "원/100g",
+        "price": "1680"
+      },
+      {
+        "surveyDate": "평년",
+        "judgeKind": "4304",
+        "itemCode": "25",
+        "itemName": "앞다리",
+        "gradeName": "구분없음",
+        "unit": "원/100g",
+        "price": "1425"
+      }
+    ]
+  },
+  {
+    "date": "20261027",
+    "judgeKind": "4304",
+    "itemCode": "27",
+    "items": [
+      {
+        "surveyDate": "20261027",
+        "judgeKind": "4304",
+        "itemCode": "27",
+        "itemName": "삼겹살",
+        "gradeName": "구분없음",
+        "unit": "원/100g",
+        "price": "2928"
+      },
+      {
+        "surveyDate": "평년",
+        "judgeKind": "4304",
+        "itemCode": "27",
+        "itemName": "삼겹살",
+        "gradeName": "구분없음",
+        "unit": "원/100g",
+        "price": "2630"
+      }
+    ]
+  },
+  {
+    "date": "20261027",
+    "judgeKind": "4304",
+    "itemCode": "68",
+    "items": [
+      {
+        "surveyDate": "20261027",
+        "judgeKind": "4304",
+        "itemCode": "68",
+        "itemName": "목심",
+        "gradeName": "구분없음",
+        "unit": "원/100g",
+        "price": "2763"
+      },
+      {
+        "surveyDate": "평년",
+        "judgeKind": "4304",
+        "itemCode": "68",
+        "itemName": "목심",
+        "gradeName": "구분없음",
+        "unit": "원/100g",
+        "price": "2484"
+      }
+    ]
+  },
+  {
+    "date": "20261027",
+    "judgeKind": "4401",
+    "itemCode": "62",
+    "items": [
+      {
+        "surveyDate": "20261027",
+        "judgeKind": "4401",
+        "itemCode": "62",
+        "itemName": "척아이롤(냉장)",
+        "gradeName": "미국산",
+        "unit": "원/100g",
+        "price": "4432"
+      },
+      {
+        "surveyDate": "20261027",
+        "judgeKind": "4401",
+        "itemCode": "62",
+        "itemName": "척아이롤(냉장)",
+        "gradeName": "호주산",
+        "unit": "원/100g",
+        "price": "3936"
+      },
+      {
+        "surveyDate": "평년",
+        "judgeKind": "4401",
+        "itemCode": "62",
+        "itemName": "척아이롤(냉장)",
+        "gradeName": "미국산",
+        "unit": "원/100g",
+        "price": "3324"
+      },
+      {
+        "surveyDate": "평년",
+        "judgeKind": "4401",
+        "itemCode": "62",
+        "itemName": "척아이롤(냉장)",
+        "gradeName": "호주산",
+        "unit": "원/100g",
+        "price": "3028"
+      }
+    ]
+  },
+  {
+    "date": "20261027",
+    "judgeKind": "4402",
+    "itemCode": "27",
+    "items": [
+      {
+        "surveyDate": "20261027",
+        "judgeKind": "4402",
+        "itemCode": "27",
+        "itemName": "삼겹살",
+        "gradeName": "구분없음",
+        "unit": "원/100g",
+        "price": "1525"
+      },
+      {
+        "surveyDate": "평년",
+        "judgeKind": "4402",
+        "itemCode": "27",
+        "itemName": "삼겹살",
+        "gradeName": "구분없음",
+        "unit": "원/100g",
+        "price": "1473"
+      }
+    ]
+  },
+  {
+    "date": "20261027",
+    "judgeKind": "9901",
+    "itemCode": "99",
+    "items": [
+      {
+        "surveyDate": "20261027",
+        "judgeKind": "9901",
+        "itemCode": "99",
+        "itemName": "육계(kg)",
+        "gradeName": "구분없음",
+        "unit": "원/Kg",
+        "price": "5900"
+      },
+      {
+        "surveyDate": "평년",
+        "judgeKind": "9901",
+        "itemCode": "99",
+        "itemName": "육계(kg)",
+        "gradeName": "구분없음",
+        "unit": "원/Kg",
+        "price": "5600"
+      }
+    ]
+  },
+  {
+    "date": "20261027",
+    "judgeKind": "9903",
+    "itemCode": "23",
+    "items": [
+      {
+        "surveyDate": "20261027",
+        "judgeKind": "9903",
+        "itemCode": "23",
+        "itemName": "XL30구",
+        "gradeName": "일반란",
+        "unit": "원/30구",
+        "price": "6775"
+      },
+      {
+        "surveyDate": "평년",
+        "judgeKind": "9903",
+        "itemCode": "23",
+        "itemName": "XL30구",
+        "gradeName": "일반란",
+        "unit": "원/30구",
+        "price": "6753"
+      }
+    ]
+  },
+  {
+    "date": "20261027",
+    "judgeKind": "9908",
+    "itemCode": "01",
+    "items": [
+      {
+        "surveyDate": "20261027",
+        "judgeKind": "9908",
+        "itemCode": "01",
+        "itemName": "흰우유",
+        "gradeName": "구분없음",
+        "unit": "원/1L",
+        "price": "2968"
+      },
+      {
+        "surveyDate": "평년",
+        "judgeKind": "9908",
+        "itemCode": "01",
+        "itemName": "흰우유",
+        "gradeName": "구분없음",
+        "unit": "원/1L",
+        "price": "2894"
+      }
+    ]
+  }
+]
