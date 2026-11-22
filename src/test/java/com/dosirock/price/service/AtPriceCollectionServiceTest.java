@@ -131,7 +131,6 @@ class AtPriceCollectionServiceTest {
         assertThat(onion.getFetchedAt()).isEqualTo(NOW);
         assertThat(onion.getProductName()).isNull();
         assertThat(onion.getBasis()).isNull();
-        assertThat(onion.getOriginLabel()).isNull();
         PriceHistory cabbage = 이력("배추", SURVEY_DATE);
         assertThat(cabbage.getSelectedVarietyCode()).isEqualTo("03");
         assertThat(cabbage.getBaseQuantity()).isEqualByComparingTo("1");

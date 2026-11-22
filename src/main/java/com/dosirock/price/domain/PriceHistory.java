@@ -104,11 +104,7 @@ public class PriceHistory {
     @Column(name = "selected_grade_name", columnDefinition = "text")
     private String selectedGradeName;
 
-    // === 원산지와 원본 규격 ===
-
-    // 확인된 원산지 설명 원문, 제공되지 않으면 null
-    @Column(name = "origin_label", columnDefinition = "text")
-    private String originLabel;
+    // === 원본 규격 ===
 
     // 계산 단위로 정규화하기 전의 단위 원문
     @Column(name = "raw_unit", columnDefinition = "text")
@@ -137,7 +133,6 @@ public class PriceHistory {
             String selectedVarietyName,
             String selectedGradeCode,
             String selectedGradeName,
-            String originLabel,
             String rawUnit,
             String rawUnitSize
     ) {
@@ -149,7 +144,7 @@ public class PriceHistory {
         // 가격 이력을 만들거나 수정할 때 같은 검증 규칙 적용
         updateObservation(price, baseQuantity, baseUnit, weekAgoPrice, fetchedAt, productName, basis,
                 selectedItemCode, selectedItemName, selectedVarietyCode, selectedVarietyName,
-                selectedGradeCode, selectedGradeName, originLabel, rawUnit, rawUnitSize);
+                selectedGradeCode, selectedGradeName, rawUnit, rawUnitSize);
     }
 
     // 같은 매핑과 조사일의 가격, 규격과 조사 근거를 함께 교체, 제공되지 않은 선택 항목도 null 반영
@@ -167,7 +162,6 @@ public class PriceHistory {
             String selectedVarietyName,
             String selectedGradeCode,
             String selectedGradeName,
-            String originLabel,
             String rawUnit,
             String rawUnitSize
     ) {
@@ -186,7 +180,6 @@ public class PriceHistory {
         this.selectedVarietyName = selectedVarietyName;
         this.selectedGradeCode = selectedGradeCode;
         this.selectedGradeName = selectedGradeName;
-        this.originLabel = originLabel;
         this.rawUnit = rawUnit;
         this.rawUnitSize = rawUnitSize;
     }

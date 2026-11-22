@@ -223,7 +223,6 @@ class ReferencePriceSeedTest {
         assertThat(history.getSelectedVarietyName()).isNull();
         assertThat(history.getSelectedGradeCode()).isNull();
         assertThat(history.getSelectedGradeName()).isNull();
-        assertThat(history.getOriginLabel()).isNull();
         assertThat(history.getRawUnit()).isNull();
         assertThat(history.getRawUnitSize()).isNull();
     }
