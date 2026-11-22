@@ -44,7 +44,7 @@ public class RecipeStorageService {
     // 재고가 이중으로 차감되지 않도록 이미 조리 완료한 요일 조회
     private final CookingRecordRepository cookingRecordRepository;
 
-    // 사용자 행 락과 현재 로그인 세션 재확인
+    // 레시피 조회와 저장의 사용자 행 락과 현재 로그인 세션 재확인
     private final UserService userService;
     // 사용자 소유 메뉴와 계획 내 메뉴별 재료 사용량 조회
     private final MealPlanMenuRepository menuRepository;

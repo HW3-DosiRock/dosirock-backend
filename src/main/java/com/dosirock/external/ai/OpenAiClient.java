@@ -54,7 +54,7 @@ public class OpenAiClient {
     private final Executor requestExecutor;
     // 실제 호출 시 확인할 인증키와 모델
     private final OpenAiProperties properties;
-    // 제공자 응답과 출력 JSON 해석
+    // AI 서버의 응답과 생성 결과 JSON 해석
     private final ObjectMapper objectMapper;
     // HTTP 날짜형 재시도 안내의 남은 시간 계산
     private final Clock clock;

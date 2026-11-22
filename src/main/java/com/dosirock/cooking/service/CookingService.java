@@ -54,7 +54,7 @@ public class CookingService {
 
     private static final ZoneId KOREA = ZoneId.of("Asia/Seoul");
 
-    // 같은 사용자의 변경 요청을 순서대로 처리하기 위한 행 락과 현재 세션 확인
+    // 조리 완료 요청의 사용자 행 락과 현재 로그인 세션 재확인
     private final UserService userService;
     // 완료할 계획의 소유권과 확정 상태 조회
     private final MealPlanRepository planRepository;
@@ -72,7 +72,7 @@ public class CookingService {
     private final IdempotencyService idempotencyService;
     // 전달받은 한국 날짜의 대상 주 판정
     private final MealPlanWeekService weekService;
-    // 대상 주와 기록 시각에 공통 적용할 기준 시각
+    // 대상 주 판정과 조리 완료 시각 기록용 Clock
     private final Clock clock;
     // 재요청에 그대로 반환할 공통 성공 응답 JSON 생성
     private final ObjectMapper mapper;

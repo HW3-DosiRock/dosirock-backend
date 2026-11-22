@@ -52,7 +52,7 @@ public class MealPlanStorageService {
 
     // 계획에 속한 요일별 조리 완료 여부 일괄 조회
     private final CookingRecordRepository cookingRecordRepository;
-    // 같은 사용자의 변경 요청을 순서대로 처리하기 위한 사용자 락과 현재 세션 재확인
+    // 주간 계획 생성과 다시 제안, 확정의 사용자 행 락과 현재 로그인 세션 재확인
     private final UserService userService;
     // 사용자와 대상 주의 계획 조회와 신규 계획 저장
     private final MealPlanRepository mealPlanRepository;
@@ -68,7 +68,7 @@ public class MealPlanStorageService {
     private final MealPlanWeekService weekService;
     // 일일 이용 한도 확인과 성공 횟수 집계
     private final MealPlanUsageService usageService;
-    // 같은 처리 안의 날짜 판정을 위한 현재 시각 제공
+    // 한국 기준 대상 주와 이용 날짜 판정용 Clock
     private final Clock clock;
 
     // 현재 대상 주의 계획 조회, 계획이 없어도 날짜와 남은 횟수 및 초기화 시각 반환
