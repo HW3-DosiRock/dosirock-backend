@@ -9,6 +9,7 @@ import com.dosirock.ingredient.repository.IngredientRepository;
 import com.dosirock.price.domain.PriceMapping;
 import com.dosirock.price.domain.PriceSource;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceUnitUtil;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -353,6 +354,22 @@ class PriceMappingRepositoryTest {
         entityManager.clear();
 
         assertThat(priceMappingRepository.findByIngredientId(withoutMapping.getId())).isEmpty();
+    }
+
+    // 기존 로딩 상태를 비운 뒤 매핑 조회만으로 재료 로딩 여부 확인
+    @Test
+    @DisplayName("출처별 매핑 조회의 재료 함께 조회")
+    void 출처별_매핑_조회의_재료_함께_조회() {
+        PriceMapping saved = priceMappingRepository.saveAndFlush(매핑(재료(), PriceSource.AT));
+        entityManager.clear();
+
+        List<PriceMapping> found = priceMappingRepository.findAllBySourceIn(List.of(PriceSource.AT));
+
+        PersistenceUnitUtil persistence = entityManager.getEntityManagerFactory().getPersistenceUnitUtil();
+        assertThat(found).allSatisfy(mapping ->
+                assertThat(persistence.isLoaded(mapping, "ingredient")).isTrue()
+        );
+        assertThat(found).extracting(PriceMapping::getId).contains(saved.getId());
     }
 
     // 기존 58종의 이름과 카테고리 내 순서를 건드리지 않는 테스트 재료 생성

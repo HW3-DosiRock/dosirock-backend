@@ -26,6 +26,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
+import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
@@ -37,6 +38,7 @@ import java.net.URLDecoder;
 import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.List;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -322,6 +324,25 @@ class AtPriceClientTest {
         }
     }
 
+    // 보관한 실제 응답 원문 139행을 해석한 결과가 저장 테스트의 행 자료와 모두 같은지 확인
+    @Test
+    @DisplayName("실제 응답 원문의 전체 행 해석")
+    void 실제_응답_원문의_전체_행_해석() throws IOException {
+        String body = 자료("/price/at-recent-price-20261103.json");
+        List<AtPriceItem> expected = JsonMapper.builder().build().readValue(
+                자료("/price/at-price-items-20261103.json"),
+                new TypeReference<List<AtPriceItem>>() {
+                }
+        );
+        handler = exchange -> 응답(exchange, 200, body);
+
+        AtPricePage page = client.fetchPage(1);
+
+        assertThat(page.totalCount()).isEqualTo(139);
+        assertThat(page.items()).hasSize(139);
+        assertThat(page.items()).containsExactlyElementsOf(expected);
+    }
+
     // 운영 설정의 요청별 연결 3초와 응답 10초 제한 확인
     @Test
     @DisplayName("요청별 연결과 응답 제한시간 설정")
@@ -356,6 +377,14 @@ class AtPriceClientTest {
                 new AtPriceProperties(url, serviceKey),
                 JsonMapper.builder().build()
         );
+    }
+
+    // 테스트 리소스의 JSON 원문 조회
+    private String 자료(String path) throws IOException {
+        try (var stream = getClass().getResourceAsStream(path)) {
+            assertThat(stream).isNotNull();
+            return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+        }
     }
 
     // 기본 호출 객체의 실패 예외 반환
