@@ -101,10 +101,10 @@ class KapePriceClientTest {
         serverExecutor.shutdownNow();
     }
 
-    // 자동 구성 시 인증키가 없어도 기동하고 실제 호출 전에만 설정 오류로 거부
+    // 자동 구성 시 인증키가 없어도 앱을 시작하고 실제 호출 전에만 설정 오류로 거부
     @Test
-    @DisplayName("인증키 없는 KAPE 설정의 기동과 호출 거부")
-    void 인증키_없는_KAPE_설정의_기동과_호출_거부() {
+    @DisplayName("인증키 없는 KAPE 설정의 앱 시작과 호출 거부")
+    void 인증키_없는_KAPE_설정의_앱_시작과_호출_거부() {
         new ApplicationContextRunner()
                 .withConfiguration(AutoConfigurations.of(
                         JacksonAutoConfiguration.class,

@@ -61,7 +61,7 @@ public class AtPriceClient {
         if (pageNo < 1) {
             throw new IllegalArgumentException("aT 조회 페이지 번호는 1 이상이어야 합니다.");
         }
-        // 인증키 없는 테스트와 로컬 환경에서도 기동되도록 기본값을 비워 두고, 실제 호출 직전에 주소와 인증키 확인
+        // 인증키 없는 테스트와 로컬 환경에서도 앱이 시작되도록 기본값을 비워 두고, 실제 호출 직전에 주소와 인증키 확인
         if (!StringUtils.hasText(properties.priceUrl()) || !StringUtils.hasText(properties.serviceKey())) {
             throw new AtPriceException(Reason.CONFIGURATION);
         }

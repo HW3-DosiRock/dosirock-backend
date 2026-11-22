@@ -106,10 +106,10 @@ class AtPriceClientTest {
         serverExecutor.shutdownNow();
     }
 
-    // Spring Boot Builder를 사용한 자동 구성과 인증키 없는 설정의 기동 및 호출 전 거부 확인
+    // Spring Boot Builder를 사용한 자동 구성과 인증키 없는 설정의 앱 시작 및 호출 전 거부 확인
     @Test
-    @DisplayName("인증키 없는 aT 설정의 기동과 호출 거부")
-    void 인증키_없는_aT_설정의_기동과_호출_거부() {
+    @DisplayName("인증키 없는 aT 설정의 앱 시작과 호출 거부")
+    void 인증키_없는_aT_설정의_앱_시작과_호출_거부() {
         new ApplicationContextRunner()
                 .withConfiguration(AutoConfigurations.of(
                         JacksonAutoConfiguration.class,

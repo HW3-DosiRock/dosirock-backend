@@ -60,7 +60,7 @@ public class KapePriceClient {
         if (date == null || !StringUtils.hasText(judgeKind) || !StringUtils.hasText(itemCode)) {
             throw new IllegalArgumentException("KAPE 조회 날짜와 축종 및 품목 코드는 필수입니다.");
         }
-        // 인증키 없는 환경에서도 기동하고 실제 호출 직전에 설정 확인
+        // 인증키 없는 환경에서도 앱을 시작하고 실제 호출 직전에 설정 확인
         if (!StringUtils.hasText(properties.priceUrl()) || !StringUtils.hasText(properties.serviceKey())) {
             throw new KapePriceException(Reason.CONFIGURATION);
         }
