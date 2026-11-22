@@ -106,10 +106,10 @@ class AtPriceClientTest {
         serverExecutor.shutdownNow();
     }
 
-    // Spring Boot Builder를 사용한 자동 구성과 인증키 없는 설정의 기동 및 호출 전 거부 확인
+    // Spring Boot Builder를 사용한 자동 구성과 인증키 없는 설정의 앱 시작 및 호출 전 거부 확인
     @Test
-    @DisplayName("인증키 없는 aT 설정의 기동과 호출 거부")
-    void 인증키_없는_aT_설정의_기동과_호출_거부() {
+    @DisplayName("인증키 없는 aT 설정의 앱 시작과 호출 거부")
+    void 인증키_없는_aT_설정의_앱_시작과_호출_거부() {
         new ApplicationContextRunner()
                 .withConfiguration(AutoConfigurations.of(
                         JacksonAutoConfiguration.class,
@@ -126,6 +126,7 @@ class AtPriceClientTest {
                             () -> context.getBean(AtPriceClient.class).fetchPage(1));
                     assertThat(exception.getReason()).isEqualTo(Reason.CONFIGURATION);
                     assertThat(exception.isRetryable()).isFalse();
+                    assertThat(context.getBean(AtPriceClient.class).requestCount()).isZero();
                 });
         assertThat(requestCount).hasValue(0);
     }
@@ -268,6 +269,7 @@ class AtPriceClientTest {
         assertThat(exception.getMessage()).doesNotContain(TRIMMED_KEY, "upstream failure");
         assertThat(exception.getCause()).isNull();
         assertThat(requestCount).hasValue(1);
+        assertThat(client.requestCount()).isEqualTo(1);
     }
 
     // 응답 제한시간을 넘으면 재시도 가능한 시간 초과로 구분하고 Client가 다시 요청하지 않는지 확인
@@ -290,6 +292,7 @@ class AtPriceClientTest {
             assertThat(exception.getMessage()).doesNotContain(TRIMMED_KEY);
             assertThat(exception.getCause()).isNull();
             assertThat(requestCount).hasValue(1);
+            assertThat(shortTimeout.requestCount()).isEqualTo(1);
         } finally {
             release.countDown();
         }
@@ -321,6 +324,7 @@ class AtPriceClientTest {
             assertThat(exception.getMessage())
                     .doesNotContain(TRIMMED_KEY, String.valueOf(socket.getLocalPort()));
             assertThat(exception.getCause()).isNull();
+            assertThat(closing.requestCount()).isEqualTo(1);
         }
     }
 
@@ -343,6 +347,18 @@ class AtPriceClientTest {
         assertThat(page.items()).containsExactlyElementsOf(expected);
     }
 
+    // 성공과 실패 요청을 모두 실제 요청 수에 누적하는지 확인
+    @Test
+    @DisplayName("성공과 실패 요청의 실제 요청 횟수 누적")
+    void 성공과_실패_요청의_실제_요청_횟수_누적() {
+        client.fetchPage(1);
+        handler = exchange -> 응답(exchange, 500, "");
+        실패();
+
+        assertThat(client.requestCount()).isEqualTo(2);
+        assertThat(requestCount).hasValue(2);
+    }
+
     // 운영 설정의 요청별 연결 3초와 응답 10초 제한 확인
     @Test
     @DisplayName("요청별 연결과 응답 제한시간 설정")
@@ -358,6 +374,7 @@ class AtPriceClientTest {
         assertThat(new AtPriceProperties(priceUrl, TRIMMED_KEY).toString()).doesNotContain(TRIMMED_KEY);
         assertThatThrownBy(() -> client.fetchPage(0)).isInstanceOf(IllegalArgumentException.class);
         assertThat(requestCount).hasValue(0);
+        assertThat(client.requestCount()).isZero();
     }
 
     // aT 설정과 Client만 등록하는 DB 없는 테스트 컨텍스트

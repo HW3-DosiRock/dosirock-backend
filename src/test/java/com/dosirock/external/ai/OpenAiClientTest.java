@@ -132,10 +132,10 @@ class OpenAiClientTest {
         clientExecutor.shutdownNow();
     }
 
-    // Spring Boot Builder와 기본 Executor의 자동 구성 및 빈 인증 설정의 기동 확인
+    // Spring Boot Builder와 기본 Executor의 자동 구성 및 빈 인증 설정의 앱 시작 확인
     @Test
-    @DisplayName("인증키와 모델 없는 OpenAI 설정의 기동")
-    void 인증키와_모델_없는_OpenAI_설정의_기동() {
+    @DisplayName("인증키와 모델 없는 OpenAI 설정의 앱 시작")
+    void 인증키와_모델_없는_OpenAI_설정의_앱_시작() {
         new ApplicationContextRunner()
                 .withConfiguration(AutoConfigurations.of(
                         JacksonAutoConfiguration.class,
@@ -184,7 +184,7 @@ class OpenAiClientTest {
         assertThat(requestCount).hasValue(1);
     }
 
-    // 설정 누락의 기동 허용과 실제 호출 전 거부 구분
+    // 설정 누락 시 앱 시작 허용과 실제 호출 전 거부 구분
     @ParameterizedTest
     @CsvSource(value = {
             "NULL,test-model", "'',test-model", "' ',test-model", "local-test-key,NULL", "local-test-key,''"

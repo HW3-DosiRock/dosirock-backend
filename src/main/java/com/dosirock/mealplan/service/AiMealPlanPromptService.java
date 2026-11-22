@@ -27,7 +27,7 @@ public class AiMealPlanPromptService {
     private final ObjectMapper mapper;
     // 입력 검증과 재료 기준 구성을 공유
     private final AiMealPlanValidationService validation;
-    // 기동 시 한 번 읽어 호출마다 재사용하는 저장소 지침과 스키마 및 상품 범위
+    // 앱 시작 시 한 번 읽어 호출마다 재사용하는 저장소 지침과 스키마 및 상품 범위
     private final String weeklyInstructions;
     // 공통 규칙에 대상 하루의 생성 지시를 더한 요일별 지침
     private final String dailyInstructions;

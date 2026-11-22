@@ -23,6 +23,7 @@ import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
 
 // aT 최근일자 소매가격 API의 페이지 단위 단일 호출과 응답 및 실패 정보 변환
 @Component
@@ -41,6 +42,8 @@ public class AtPriceClient {
     private final AtPriceProperties properties;
     // aT 서버의 응답 JSON 해석
     private final ObjectMapper objectMapper;
+    // 앱 시작 후 실제로 보낸 요청 수, 재시도도 각각 포함
+    private final AtomicLong requestCount = new AtomicLong();
 
     // 생성자: aT 전용 Client와 설정 및 JSON 변환 객체 연결
     public AtPriceClient(
@@ -58,14 +61,16 @@ public class AtPriceClient {
         if (pageNo < 1) {
             throw new IllegalArgumentException("aT 조회 페이지 번호는 1 이상이어야 합니다.");
         }
-        // 인증키 없는 테스트와 로컬 환경에서도 기동되도록 기본값을 비워 두고, 실제 호출 직전에 주소와 인증키 확인
+        // 인증키 없는 테스트와 로컬 환경에서도 앱이 시작되도록 기본값을 비워 두고, 실제 호출 직전에 주소와 인증키 확인
         if (!StringUtils.hasText(properties.priceUrl()) || !StringUtils.hasText(properties.serviceKey())) {
             throw new AtPriceException(Reason.CONFIGURATION);
         }
 
+        URI uri = requestUri(pageNo);
+        requestCount.incrementAndGet();
         try {
             return restClient.get()
-                    .uri(requestUri(pageNo))
+                    .uri(uri)
                     .accept(MediaType.APPLICATION_JSON)
                     // 성공과 실패를 같은 방식으로 판정하기 위해 기본 오류 처리 대신 exchange 사용
                     .exchange((request, response) -> {
@@ -86,6 +91,11 @@ public class AtPriceClient {
             }
             throw new AtPriceException(Reason.NETWORK_ERROR);
         }
+    }
+
+    // 앱 시작 후 실제로 보낸 요청 수, 수집 전후 값의 차이로 한 번의 수집 호출 횟수 계산
+    public long requestCount() {
+        return requestCount.get();
     }
 
     // 요청 주소 구성, 인증키는 앞뒤 공백 제거 후 URI 변수로 전달해 한 번만 인코딩

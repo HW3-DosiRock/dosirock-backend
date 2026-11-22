@@ -30,6 +30,7 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
 
 // KAPE 소비자가격 API의 날짜와 품목별 단일 호출 및 XML 응답 해석
 @Component
@@ -42,6 +43,8 @@ public class KapePriceClient {
     private final RestClient restClient;
     // 실제 호출 시 확인할 호출 주소와 인증키
     private final KapePriceProperties properties;
+    // 앱 시작 후 실제로 보낸 요청 수, 재시도도 각각 포함
+    private final AtomicLong requestCount = new AtomicLong();
 
     // 생성자: KAPE 전용 Client와 호출 설정 연결
     public KapePriceClient(
@@ -57,14 +60,16 @@ public class KapePriceClient {
         if (date == null || !StringUtils.hasText(judgeKind) || !StringUtils.hasText(itemCode)) {
             throw new IllegalArgumentException("KAPE 조회 날짜와 축종 및 품목 코드는 필수입니다.");
         }
-        // 인증키 없는 환경에서도 기동하고 실제 호출 직전에 설정 확인
+        // 인증키 없는 환경에서도 앱을 시작하고 실제 호출 직전에 설정 확인
         if (!StringUtils.hasText(properties.priceUrl()) || !StringUtils.hasText(properties.serviceKey())) {
             throw new KapePriceException(Reason.CONFIGURATION);
         }
 
         try {
+            URI uri = requestUri(date, judgeKind, itemCode);
+            requestCount.incrementAndGet();
             return restClient.get()
-                    .uri(requestUri(date, judgeKind, itemCode))
+                    .uri(uri)
                     .accept(MediaType.APPLICATION_XML, MediaType.TEXT_XML)
                     // 기본 오류 응답 대신 고정된 실패 원인으로 변환해 요청 주소와 인증키 비노출
                     .exchange((request, response) -> {
@@ -88,6 +93,11 @@ public class KapePriceClient {
         } catch (IllegalArgumentException exception) {
             throw new KapePriceException(Reason.CONFIGURATION);
         }
+    }
+
+    // 앱 시작 후 실제로 보낸 요청 수, 수집 전후 값의 차이로 한 번의 수집 호출 횟수 계산
+    public long requestCount() {
+        return requestCount.get();
     }
 
     // 인증키는 공백 제거 후 URI 변수로 전달해 특수 문자까지 한 번만 인코딩
