@@ -1,5 +1,7 @@
 package com.dosirock.user.controller;
 
+import com.dosirock.cooking.dto.CookingSummaryResponse;
+import com.dosirock.cooking.service.CookingSummaryService;
 import com.dosirock.global.response.CommonResponse;
 import com.dosirock.global.security.AuthenticatedUser;
 import com.dosirock.user.dto.UserDiningOutCostUpdateRequest;
@@ -27,8 +29,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-// 로그인한 사용자의 내 정보 조회와 계정 정보 및 개인 설정 변경 API
-@Tag(name = "마이페이지", description = "내 정보 조회와 닉네임, 비밀번호 및 외식 기준 금액 변경")
+// 로그인한 사용자의 내 정보와 이번 달 요약 조회, 계정 정보 및 개인 설정 변경 API
+@Tag(name = "마이페이지", description = "내 정보와 이번 달 요약 조회, 닉네임과 비밀번호 및 외식 기준 금액 변경")
 @SecurityRequirement(name = "bearerAuth") // 전체 API의 인증 필요 표시, 실제 인증은 Security 필터에서 수행
 @RestController
 @RequestMapping(value = "/api/users/me", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -48,6 +50,8 @@ public class UserController {
             """;
 
     private final UserService userService;
+    // 이번 달 조리 완료 횟수와 저장된 예상 절약액 조회
+    private final CookingSummaryService cookingSummaryService;
 
     // 내 정보 조회: GET /api/users/me
     @Operation(summary = "내 정보 조회")
@@ -83,6 +87,52 @@ public class UserController {
     ) {
         // JWT와 현재 세션 검증을 마친 사용자의 정보 반환
         return CommonResponse.success(userService.getMyInfo(user.userId()));
+    }
+
+    // 이번 달 조리 완료 횟수와 예상 절약액 조회: GET /api/users/me/summary
+    @Operation(summary = "이번 달 요약 조회", description = """
+            - 한국 기준 실제 조리 완료 월의 횟수와 예상 절약액 제공
+            - 부분 산정 절약액과 음수 포함, 미산정 절약액 제외
+            """)
+    @ApiResponse(
+            responseCode = "200",
+            description = "이번 달 요약 조회 성공",
+            useReturnTypeSchema = true,
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    examples = {
+                            @ExampleObject(name = "완료 기록 있음", value = """
+                                    {"success":true,"data":{"month":"2026-11","completedCount":5,
+                                    "estimatedSavings":18000,"partialEstimationCount":1,
+                                    "unavailableEstimationCount":1},"error":null}
+                                    """),
+                            @ExampleObject(name = "완료 기록 없음", value = """
+                                    {"success":true,"data":{"month":"2026-11","completedCount":0,
+                                    "estimatedSavings":0,"partialEstimationCount":0,
+                                    "unavailableEstimationCount":0},"error":null}
+                                    """)
+                    }
+            )
+    )
+    @ApiResponse(
+            responseCode = "401",
+            description = "Access 토큰 누락, 검증 실패 또는 종료된 세션",
+            headers = @Header(
+                    name = HttpHeaders.WWW_AUTHENTICATE,
+                    description = "토큰 미제출 시 Bearer, 토큰 검증 실패 시 invalid_token 포함",
+                    schema = @Schema(type = "string", example = "Bearer error=\"invalid_token\"")
+            ),
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = CommonResponse.class),
+                    examples = @ExampleObject(name = "AUTH_ACCESS_TOKEN_INVALID", value = ACCESS_TOKEN_EXAMPLE)
+            )
+    )
+    @GetMapping("/summary")
+    public CommonResponse<CookingSummaryResponse> getSummary(
+            @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser user
+    ) {
+        return CommonResponse.success(cookingSummaryService.getCurrentMonth(user.userId()));
     }
 
     // 내 닉네임 수정: PATCH /api/users/me

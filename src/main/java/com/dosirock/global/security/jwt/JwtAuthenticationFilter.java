@@ -39,7 +39,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final RefreshTokenRepository refreshTokenRepository;
     // 필터의 인증 실패와 DB 조회 장애에 대한 공통 응답 작성
     private final SecurityExceptionHandler exceptionHandler;
-    // 세션 만료 여부 비교용 Clock
+    // 세션 만료 판정용 Clock
     private final Clock clock;
     // SecurityConfig의 공개 접근 규칙과 공유하는 필터 생략 조건
     private final RequestMatcher jwtBypassMatcher;

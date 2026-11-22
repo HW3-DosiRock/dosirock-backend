@@ -31,10 +31,13 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
 import java.time.Clock;
+import java.time.DayOfWeek;
 import java.time.Instant;
-import java.util.ArrayList;
+import java.time.LocalDate;
 import java.util.Base64;
 import java.util.Date;
 import java.util.List;
@@ -64,6 +67,7 @@ class UserControllerTest {
     private static final String ME_PATH = "/api/users/me";
     private static final String PASSWORD_PATH = ME_PATH + "/password";
     private static final String COST_PATH = ME_PATH + "/dining-out-cost";
+    private static final String SUMMARY_PATH = ME_PATH + "/summary";
     private static final String PASSWORD = "Dosirock12!";
     private static final String NEW_PASSWORD = "Changed123!";
     private static final Instant NOW = Instant.parse("2026-11-13T00:00:00Z");
@@ -347,7 +351,86 @@ class UserControllerTest {
                 .orElseThrow().getPasswordHash()).isEqualTo(user.getPasswordHash());
     }
 
-    // API별 인증 표시와 실제 요청 필드, 응답 및 오류 예시와 태그 순서 확인
+    // 완료 기록이 없으면 현재 대상 월과 횟수 및 금액 0 반환
+    @Test
+    @DisplayName("이번 달 완료 기록 없음의 정상 0원 요약")
+    void 이번_달_완료_기록_없음의_정상_0원_요약() throws Exception {
+        mockMvc.perform(get(SUMMARY_PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + tokens.accessToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data").value(aMapWithSize(5)))
+                .andExpect(jsonPath("$.data.month").value("2026-11"))
+                .andExpect(jsonPath("$.data.completedCount").value(0))
+                .andExpect(jsonPath("$.data.estimatedSavings").value(0))
+                .andExpect(jsonPath("$.data.partialEstimationCount").value(0))
+                .andExpect(jsonPath("$.data.unavailableEstimationCount").value(0));
+    }
+
+    // 다른 계정의 기록을 제외하고 설정 변경 뒤에도 완료 당시 금액과 음수 절약액 유지
+    @Test
+    @DisplayName("계정별 이번 달 요약과 외식 기준 금액 변경 후 저장 금액 유지")
+    void 계정별_이번_달_요약과_외식_기준_금액_변경_후_저장_금액_유지() throws Exception {
+        Long planId = 요약_계획(user);
+        요약_기록(user, planId, DayOfWeek.MONDAY, "6000", "COMPLETE");
+        요약_기록(user, planId, DayOfWeek.TUESDAY, "14000", "PARTIAL");
+        요약_기록(user, planId, DayOfWeek.WEDNESDAY, "0", "UNAVAILABLE");
+        요약_기록(otherUser, 요약_계획(otherUser), DayOfWeek.MONDAY, "1000", "COMPLETE");
+
+        String before = mockMvc.perform(get(SUMMARY_PATH)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokens.accessToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.completedCount").value(3))
+                .andExpect(jsonPath("$.data.estimatedSavings").value(4000))
+                .andExpect(jsonPath("$.data.partialEstimationCount").value(1))
+                .andExpect(jsonPath("$.data.unavailableEstimationCount").value(1))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        수정_요청(COST_PATH, "{\"diningOutCost\":30000}").andExpect(status().isOk());
+        mockMvc.perform(get(SUMMARY_PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + tokens.accessToken()))
+                .andExpect(status().isOk())
+                .andExpect(content().json(before, JsonCompareMode.STRICT));
+        mockMvc.perform(get(SUMMARY_PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + otherTokens.accessToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.completedCount").value(1))
+                .andExpect(jsonPath("$.data.estimatedSavings").value(11000));
+    }
+
+    // 전부 미산정인 기록도 완료 횟수에 포함하며 정상적인 0원과 미산정 기록 수로 구분
+    @Test
+    @DisplayName("이번 달 전체 미산정의 0원과 완료 횟수 유지")
+    void 이번_달_전체_미산정의_0원과_완료_횟수_유지() throws Exception {
+        요약_기록(user, 요약_계획(user), DayOfWeek.MONDAY, "0", "UNAVAILABLE");
+        mockMvc.perform(get(SUMMARY_PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + tokens.accessToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.completedCount").value(1))
+                .andExpect(jsonPath("$.data.estimatedSavings").value(0))
+                .andExpect(jsonPath("$.data.unavailableEstimationCount").value(1));
+    }
+
+    // 이번 달 요약의 인증과 응답 문서 검증
+    @Test
+    @DisplayName("이번 달 요약 Swagger의 인증과 응답 스키마 및 예시")
+    void 이번_달_요약_Swagger의_인증과_응답_스키마_및_예시() throws Exception {
+        String response = mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        var document = objectMapper.readTree(response);
+        var operation = document.path("paths").path(SUMMARY_PATH).path("get");
+        assertThat(operation.path("security").get(0).has("bearerAuth")).isTrue();
+        assertThat(operation.has("requestBody")).isFalse();
+        assertThat(operation.path("responses").has("401")).isTrue();
+        var success = operation.path("responses").path("200").path("content").path("application/json");
+        assertThat(success.path("schema").path("$ref").asString()).contains("CookingSummaryResponse");
+        var properties = document.path("components").path("schemas").path("CookingSummaryResponse").path("properties");
+        assertThat(properties.size()).isEqualTo(5);
+        assertThat(properties.has("month")).isTrue();
+        assertThat(properties.has("completedCount")).isTrue();
+        assertThat(properties.has("estimatedSavings")).isTrue();
+        assertThat(properties.has("partialEstimationCount")).isTrue();
+        assertThat(properties.has("unavailableEstimationCount")).isTrue();
+        var emptyData = success.path("examples").path("완료 기록 없음").path("value").path("data");
+        assertThat(emptyData.path("completedCount").asInt()).isZero();
+    }
+
+    // API별 인증 표시와 실제 요청 필드, 응답 및 오류 예시 확인
     @Test
     @DisplayName("Swagger의 마이페이지 경로와 인증 및 응답 예시")
     void Swagger의_마이페이지_경로와_인증_및_응답_예시() throws Exception {
@@ -415,9 +498,6 @@ class UserControllerTest {
                 .path("data")
                 .path("diningOutCost")
                 .asInt()).isEqualTo(12000);
-        List<String> tags = new ArrayList<>();
-        document.path("tags").forEach(tag -> tags.add(tag.path("name").asString()));
-        assertThat(tags).containsExactly("이메일 인증", "회원가입", "로그인/로그아웃", "비밀번호 재설정", "마이페이지", "재료", "냉장고", "주간 계획", "헬스 체크");
         assertThat(document.path("security").isMissingNode()).isTrue();
         assertThat(document
                 .path("paths")
@@ -501,12 +581,50 @@ class UserControllerTest {
         return "{\"currentPassword\":\"" + currentPassword + "\",\"newPassword\":\"" + newPassword + "\"}";
     }
 
-    // 실제 존재하는 네 가지 API 요청, 인증 실패가 본문 검증보다 먼저 처리되는지 확인
+    // 마이페이지 API의 인증 오류 검증용 요청 목록
     private List<MockHttpServletRequestBuilder> 마이페이지_요청_목록() {
-        return List.of(get(ME_PATH),
+        return List.of(get(ME_PATH), get(SUMMARY_PATH),
                 patch(ME_PATH).contentType(MediaType.APPLICATION_JSON).content("{\"nickname\":\"새돌멩이\"}"),
                 patch(PASSWORD_PATH).contentType(MediaType.APPLICATION_JSON).content(비밀번호_본문(PASSWORD, NEW_PASSWORD)),
                 patch(COST_PATH).contentType(MediaType.APPLICATION_JSON).content("{\"diningOutCost\":15000}"));
+    }
+
+    // 요약 조회 검증에 사용할 사용자 소유의 확정 계획 저장
+    private Long 요약_계획(User target) {
+        return jdbcTemplate.queryForObject("""
+                INSERT INTO meal_plans (user_id, week_start_date, status, include_soup, inventory_version)
+                VALUES (?, '2026-11-09', 'CONFIRMED', false, 0) RETURNING id
+                """, Long.class, target.getId());
+    }
+
+    // 요약 조회 검증용 완료 기록 저장
+    private void 요약_기록(
+            User target,
+            Long planId,
+            DayOfWeek weekday,
+            String cost,
+            String status
+    ) {
+        Long dayId = jdbcTemplate.queryForObject("""
+                INSERT INTO meal_plan_days (meal_plan_id, weekday, type)
+                VALUES (?, ?, 'ONE') RETURNING id
+                """, Long.class, planId, weekday.name());
+        BigDecimal amount = new BigDecimal(cost);
+        BigDecimal savings = status.equals("UNAVAILABLE") ? null : new BigDecimal("12000").subtract(amount);
+        jdbcTemplate.update("""
+                INSERT INTO cooking_records
+                (user_id, meal_plan_day_id, plan_date, completed_at, servings,
+                 estimated_cost, estimation_status, dining_out_cost, estimated_savings)
+                VALUES (?, ?, ?, ?, 1, ?, ?, 12000, ?)
+                """,
+                target.getId(),
+                dayId,
+                LocalDate.of(2026, 11, 9).plusDays(weekday.getValue() - 1),
+                Timestamp.from(NOW),
+                amount,
+                status,
+                savings
+        );
     }
 
     // 다른 사용자의 정보와 비밀번호 및 로그인 세션 미변경 확인

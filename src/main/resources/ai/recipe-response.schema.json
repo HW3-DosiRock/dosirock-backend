@@ -1,0 +1,24 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["status", "reason", "steps"],
+  "properties": {
+    "status": { "type": "string", "enum": ["OK", "UNABLE"] },
+    "reason": { "type": ["string", "null"] },
+    "steps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["instruction", "ingredientIds"],
+        "properties": {
+          "instruction": { "type": "string", "pattern": "\\S" },
+          "ingredientIds": {
+            "type": "array",
+            "items": { "type": "integer", "minimum": 1 }
+          }
+        }
+      }
+    }
+  }
+}

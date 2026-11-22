@@ -1057,6 +1057,27 @@ class MealPlanStorageServiceTest {
         assertThat(changed.resetsAt()).isEqualTo(Instant.parse("2026-11-20T15:00:00Z"));
     }
 
+    // 완료 여부는 저장 기록으로 구분하고 미완료 요일과 이용 횟수 유지
+    @Test
+    @DisplayName("계획 응답의 완료와 미완료 요일 구분")
+    void 계획_응답의_완료와_미완료_요일_구분() {
+        var created = service.create(user.getId(), session, 요청());
+        assertThat(created.plan().days()).allSatisfy(day -> assertThat(day.completed()).isFalse());
+        Long dayId = jdbc.queryForObject(
+                "SELECT id FROM meal_plan_days WHERE meal_plan_id = ? AND weekday = 'MONDAY'",
+                Long.class, created.plan().mealPlanId());
+        jdbc.update("""
+                INSERT INTO cooking_records
+                (user_id, meal_plan_day_id, plan_date, completed_at, servings,
+                 estimated_cost, estimation_status, dining_out_cost, estimated_savings)
+                VALUES (?, ?, ?, ?, 1, 0, 'COMPLETE', 12000, 12000)
+                """, user.getId(), dayId, WEEK, java.sql.Timestamp.from(NOW));
+        var found = service.getCurrent(user.getId());
+        assertThat(found.plan().days().get(0).completed()).isTrue();
+        assertThat(found.plan().days().subList(1, 5)).allSatisfy(day -> assertThat(day.completed()).isFalse());
+        assertThat(found.remainingDailyCount()).isEqualTo(created.remainingDailyCount());
+    }
+
     // 테스트의 동시 저장 예외를 공개 오류 코드로 수집
     private ErrorCode 요일별_저장_결과(
             Long id,

@@ -1,14 +1,19 @@
 package com.dosirock.global.config;
 
 import com.dosirock.auth.dto.EmailVerificationConfirmResponse;
+import com.dosirock.cooking.dto.CookingCompletionResponse;
+import com.dosirock.global.response.CommonResponse;
 import com.dosirock.ingredient.dto.IngredientResponse;
 import com.dosirock.inventory.dto.InventoryItemResponse;
+import io.swagger.v3.core.converter.AnnotatedType;
+import io.swagger.v3.core.converter.ModelConverters;
 import io.swagger.v3.oas.annotations.enums.SecuritySchemeType;
 import io.swagger.v3.oas.annotations.security.SecurityScheme;
 import io.swagger.v3.oas.models.media.Schema;
 import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.ParameterizedTypeReference;
 
 import java.util.Comparator;
 import java.util.List;
@@ -27,7 +32,7 @@ public class SwaggerConfig {
 
     // Swagger UI의 태그 노출 순서 커스텀: 유저 플로우 순서로 두고 운영용은 뒤에 배치
     private static final List<String> TAG_ORDER = List.of(
-            "이메일 인증", "회원가입", "로그인/로그아웃", "비밀번호 재설정", "마이페이지", "재료", "냉장고", "주간 계획", "헬스 체크"
+            "이메일 인증", "회원가입", "로그인/로그아웃", "비밀번호 재설정", "마이페이지", "재료", "냉장고", "주간 계획", "레시피", "조리", "헬스 체크"
     );
 
     // Controller의 @Tag 선언 순서 대신 위에서 커스텀한 순서로 문서 노출
@@ -40,6 +45,24 @@ public class SwaggerConfig {
                     return order < 0 ? TAG_ORDER.size() : order;
                 })
         );
+    }
+
+    // 저장된 JSON을 그대로 반환하는 완료 API에도 실제 공통 응답과 data 스키마 표시
+    @Bean
+    public OpenApiCustomizer cookingCompletionResponseSchema() {
+        return openApi -> {
+            // 공통 응답의 data 타입까지 문서에 반영하기 위한 제네릭 타입 정보 보관
+            var type = new ParameterizedTypeReference<CommonResponse<CookingCompletionResponse>>() { };
+            var resolved = ModelConverters.getInstance().resolveAsResolvedSchema(
+                    new AnnotatedType(type.getType()).resolveAsRef(true)
+            );
+            openApi.getComponents().getSchemas().putAll(resolved.referencedSchemas);
+            var operation = openApi.getPaths().get("/api/meal-plans/{mealPlanId}/days/{dayOfWeek}/complete");
+            if (operation != null) {
+                operation.getPost().getResponses().get("200").getContent()
+                        .get("application/json").setSchema(resolved.schema);
+            }
+        };
     }
 
     // SIGNUP의 회원가입 토큰 객체와 PASSWORD_RESET의 data: null 허용

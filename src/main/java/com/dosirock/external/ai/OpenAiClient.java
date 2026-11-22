@@ -54,7 +54,7 @@ public class OpenAiClient {
     private final Executor requestExecutor;
     // 실제 호출 시 확인할 인증키와 모델
     private final OpenAiProperties properties;
-    // 제공자 응답과 출력 JSON 해석
+    // AI 서버의 응답과 생성 결과 JSON 해석
     private final ObjectMapper objectMapper;
     // HTTP 날짜형 재시도 안내의 남은 시간 계산
     private final Clock clock;
@@ -76,7 +76,7 @@ public class OpenAiClient {
         this.clock = clock;
     }
 
-    // 전달받은 제한시간 안에서 구조화된 응답 1회 생성, 재시도는 AiMealPlanGenerationService 담당
+    // 전달받은 제한시간 안에서 구조화된 응답 1회 생성, 재시도는 AiGenerationService 담당
     public OpenAiResponse generate(OpenAiRequest request, Duration timeout) {
         // 시스템 시각 변경에 영향받지 않도록 경과시간은 Clock이 아닌 nanoTime으로 측정
         long startedAt = System.nanoTime();
