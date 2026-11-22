@@ -103,7 +103,7 @@ public class AtPriceStorageService {
         );
     }
 
-    // 선택 결과로 새 가격 이력 생성, aT 자료에는 기준 제품명과 조사 근거 및 원산지 설명이 없어 null
+    // 선택 결과로 새 가격 이력 생성, aT 자료에는 기준 제품명과 조사 근거가 없어 null
     private PriceHistory create(PriceMapping mapping, Selection selected, Instant fetchedAt) {
         return new PriceHistory(
                 mapping,
@@ -121,7 +121,6 @@ public class AtPriceStorageService {
                 selected.varietyName(),
                 selected.gradeCode(),
                 selected.gradeName(),
-                null,
                 selected.rawUnit(),
                 selected.rawUnitSize()
         );
@@ -143,7 +142,6 @@ public class AtPriceStorageService {
                 selected.varietyName(),
                 selected.gradeCode(),
                 selected.gradeName(),
-                null,
                 selected.rawUnit(),
                 selected.rawUnitSize()
         );

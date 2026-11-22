@@ -558,7 +558,6 @@ class PriceServiceTest {
                         null,
                         null,
                         null,
-                        null,
                         reference ? null : mapping.getIngredient().getUnit().getSymbol(),
                         reference ? null : baseQuantity
                 )

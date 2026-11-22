@@ -80,7 +80,6 @@ class PriceHistoryRepositoryTest {
                         "01",
                         "선택등급",
                         longText,
-                        longText,
                         "000100.123456789"
                 )
         );
@@ -103,7 +102,6 @@ class PriceHistoryRepositoryTest {
         assertThat(found.getSelectedVarietyName()).isEqualTo("선택품종");
         assertThat(found.getSelectedGradeCode()).isEqualTo("01");
         assertThat(found.getSelectedGradeName()).isEqualTo("선택등급");
-        assertThat(found.getOriginLabel()).isEqualTo(longText);
         assertThat(found.getRawUnit()).isEqualTo(longText);
         assertThat(found.getRawUnitSize()).isEqualTo("000100.123456789");
     }
@@ -129,7 +127,6 @@ class PriceHistoryRepositoryTest {
                 "새 품종",
                 "02",
                 "새 등급",
-                "미국산",
                 "kg",
                 "0.2005"
         );
@@ -152,7 +149,6 @@ class PriceHistoryRepositoryTest {
         assertThat(updated.getSelectedVarietyName()).isEqualTo("새 품종");
         assertThat(updated.getSelectedGradeCode()).isEqualTo("02");
         assertThat(updated.getSelectedGradeName()).isEqualTo("새 등급");
-        assertThat(updated.getOriginLabel()).isEqualTo("미국산");
         assertThat(updated.getRawUnit()).isEqualTo("kg");
         assertThat(updated.getRawUnitSize()).isEqualTo("0.2005");
         assertThat(kept.getSurveyDate()).isEqualTo(SURVEY_DATE.minusDays(1));
@@ -182,7 +178,6 @@ class PriceHistoryRepositoryTest {
                 null,
                 null,
                 null,
-                null,
                 null);
         priceHistoryRepository.flush();
         entityManager.clear();
@@ -196,7 +191,6 @@ class PriceHistoryRepositoryTest {
         assertThat(found.getSelectedVarietyName()).isNull();
         assertThat(found.getSelectedGradeCode()).isNull();
         assertThat(found.getSelectedGradeName()).isNull();
-        assertThat(found.getOriginLabel()).isNull();
         assertThat(found.getRawUnit()).isNull();
         assertThat(found.getRawUnitSize()).isNull();
     }
@@ -217,7 +211,6 @@ class PriceHistoryRepositoryTest {
                 FETCHED_AT,
                 null,
                 "조사 근거",
-                null,
                 null,
                 null,
                 null,
@@ -317,7 +310,6 @@ class PriceHistoryRepositoryTest {
                         null,
                         null,
                         null,
-                        null,
                         null));
         assertThrows(IllegalArgumentException.class, () ->
                 saved.updateObservation(
@@ -328,7 +320,6 @@ class PriceHistoryRepositoryTest {
                         FETCHED_AT.plusSeconds(60),
                         "새 제품",
                         "새 근거",
-                        null,
                         null,
                         null,
                         null,
@@ -374,7 +365,6 @@ class PriceHistoryRepositoryTest {
                         null,
                         null,
                         null,
-                        null,
                         null
                 )
         );
@@ -385,7 +375,7 @@ class PriceHistoryRepositoryTest {
 
         found.updateObservation(
                 PRICE, QUANTITY, IngredientUnit.G, null, FETCHED_AT.plusSeconds(60), null, null,
-                null, null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null);
         priceHistoryRepository.flush();
         entityManager.clear();
 
@@ -405,10 +395,10 @@ class PriceHistoryRepositoryTest {
 
         assertThrows(IllegalArgumentException.class, () -> new PriceHistory(
                 mapping, SURVEY_DATE, BigDecimal.ONE, BigDecimal.ONE, IngredientUnit.G, null, FETCHED_AT, null, basis,
-                null, null, null, null, null, null, null, null, null));
+                null, null, null, null, null, null, null, null));
         assertThrows(IllegalArgumentException.class, () -> saved.updateObservation(
                 BigDecimal.ONE, BigDecimal.ONE, IngredientUnit.G, null, FETCHED_AT.plusSeconds(60), null, basis,
-                null, null, null, null, null, null, null, null, null));
+                null, null, null, null, null, null, null, null));
         priceHistoryRepository.flush();
         entityManager.clear();
 
@@ -433,10 +423,10 @@ class PriceHistoryRepositoryTest {
 
         assertThrows(IllegalArgumentException.class, () -> new PriceHistory(
                 mapping, SURVEY_DATE, BigDecimal.ONE, BigDecimal.ONE, IngredientUnit.G, null, fetchedAt, null, basis,
-                null, null, null, null, null, null, null, null, null));
+                null, null, null, null, null, null, null, null));
         assertThrows(IllegalArgumentException.class, () -> saved.updateObservation(
                 BigDecimal.ONE, BigDecimal.ONE, IngredientUnit.G, null, fetchedAt, null, basis,
-                null, null, null, null, null, null, null, null, null));
+                null, null, null, null, null, null, null, null));
         priceHistoryRepository.flush();
         entityManager.clear();
 
@@ -455,7 +445,7 @@ class PriceHistoryRepositoryTest {
 
         assertThrows(IllegalArgumentException.class, () -> new PriceHistory(
                 null, SURVEY_DATE, PRICE, QUANTITY, IngredientUnit.G, null, FETCHED_AT, null, "근거",
-                null, null, null, null, null, null, null, null, null));
+                null, null, null, null, null, null, null, null));
         assertThrows(IllegalArgumentException.class, () -> 이력(mapping, null));
     }
 
@@ -469,7 +459,7 @@ class PriceHistoryRepositoryTest {
 
         assertThrows(IllegalArgumentException.class, () -> history.updateObservation(
                 PRICE, QUANTITY, IngredientUnit.G, BigDecimal.ONE, FETCHED_AT, null, "조사 근거",
-                null, null, null, null, null, null, null, null, null));
+                null, null, null, null, null, null, null, null));
         PriceHistory saved = priceHistoryRepository.saveAndFlush(history);
         entityManager.clear();
         assertThat(priceHistoryRepository.findById(saved.getId()).orElseThrow().getWeekAgoPrice()).isNull();
@@ -675,7 +665,6 @@ class PriceHistoryRepositoryTest {
                 "기존 품종",
                 "01",
                 "기존 등급",
-                "국산",
                 "g",
                 quantity.toPlainString()
         );
