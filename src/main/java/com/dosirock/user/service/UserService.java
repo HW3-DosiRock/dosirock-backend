@@ -1,14 +1,18 @@
 package com.dosirock.user.service;
 
+import com.dosirock.auth.repository.EmailVerificationRepository;
 import com.dosirock.auth.repository.RefreshTokenRepository;
+import com.dosirock.cooking.repository.CookingRecordRepository;
 import com.dosirock.global.exception.BusinessException;
 import com.dosirock.global.exception.ErrorCode;
 import com.dosirock.user.domain.User;
+import com.dosirock.user.domain.UserWithdrawalLog;
 import com.dosirock.user.dto.UserDiningOutCostUpdateRequest;
 import com.dosirock.user.dto.UserNicknameUpdateRequest;
 import com.dosirock.user.dto.UserPasswordChangeRequest;
 import com.dosirock.user.dto.UserResponse;
 import com.dosirock.user.repository.UserRepository;
+import com.dosirock.user.repository.UserWithdrawalLogRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -16,21 +20,31 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.UUID;
 
-// 사용자 정보 조회와 계정 및 개인 설정 변경, 사용자 락과 현재 세션 확인
+// 사용자 정보 조회와 계정 및 개인 설정 변경, 회원 탈퇴, 사용자 락과 현재 세션 확인
 @Service
 @RequiredArgsConstructor
 public class UserService {
 
-    // 계정 조회와 같은 사용자의 변경을 순서대로 처리할 사용자 행 락
+    private static final ZoneId KOREA = ZoneId.of("Asia/Seoul");
+
+    // 계정 조회와 같은 사용자의 변경을 순서대로 처리할 사용자 행 락, 탈퇴 시 계정 삭제
     private final UserRepository userRepository;
     // 변경 요청의 세션 재확인과 비밀번호 변경 시 로그인 세션 삭제
     private final RefreshTokenRepository refreshTokenRepository;
     // 현재 비밀번호 확인과 새 비밀번호의 BCrypt 해시 생성
     private final PasswordEncoder passwordEncoder;
-    // 사용자 행 락 획득 후 세션 만료 판정용 Clock
+    // 사용자 행 락 획득 후 세션 만료 판정과 한국 기준 탈퇴일 판정용 Clock
     private final Clock clock;
+    // 탈퇴 시점의 전체 조리 완료 횟수 집계
+    private final CookingRecordRepository cookingRecordRepository;
+    // 사용자 FK가 없어 연쇄 삭제되지 않는 이메일 인증 이력 삭제
+    private final EmailVerificationRepository emailVerificationRepository;
+    // 개인 식별 정보 없는 탈퇴 통계 저장
+    private final UserWithdrawalLogRepository userWithdrawalLogRepository;
 
     // 인증 정보의 사용자 ID에 해당하는 내 정보 조회
     @Transactional(readOnly = true)
@@ -74,6 +88,24 @@ public class UserService {
         user.changePasswordHash(passwordEncoder.encode(request.newPassword()));
         // 세션 삭제가 커밋되면 기존 Access 토큰과 Refresh 토큰의 이후 요청 거부
         refreshTokenRepository.deleteByUserId(userId);
+    }
+
+    // 탈퇴 통계 저장과 이메일 인증 이력 및 계정 삭제의 단일 트랜잭션 처리, 나머지 이용 데이터는 DB 연쇄 삭제
+    @Transactional
+    public void withdraw(Long userId, UUID sessionId) {
+        // 같은 사용자의 변경 요청과 순서를 맞추기 위해 행 락 획득 후 현재 세션 재확인
+        User user = lockCurrentSessionUser(userId, sessionId);
+
+        // 계정 삭제 전에 조리 기록 수를 집계해 한국 기준 탈퇴일과 함께 식별 정보 없이 저장
+        long cookingCompletedCount = cookingRecordRepository.countByUserId(userId);
+        LocalDate withdrawnOn = LocalDate.ofInstant(clock.instant(), KOREA);
+        userWithdrawalLogRepository.save(new UserWithdrawalLog(withdrawnOn, cookingCompletedCount));
+
+        // 이메일 인증 이력은 사용자 FK가 없어 연쇄 삭제되지 않으므로 가입, 재설정 목적 모두 직접 삭제
+        emailVerificationRepository.deleteByEmail(user.getEmail());
+
+        // 사용자 행 삭제로 약관 동의, 로그인 세션, 냉장고, 요청 키, 계획과 레시피, 이용 횟수, 조리 기록 연쇄 삭제
+        userRepository.delete(user);
     }
 
     // 호출한 변경 작업의 트랜잭션에서 사용자 행 락 획득과 현재 세션 재확인
