@@ -132,7 +132,7 @@ class MealPlanShortageServiceTest {
         assertThat(onion.priceInfo().price()).isEqualByComparingTo("100");
         assertThat(onion.priceInfo().baseQuantity()).isEqualByComparingTo("100");
         assertThat(onion.priceInfo().surveyDate()).isEqualTo(TODAY);
-        assertThat(onion.purchaseUrl()).isNull();
+        assertThat(onion.purchaseUrl()).isEqualTo("https://link.coupang.com/a/iSBuV5gSrY");
         assertThat(item(result.items(), "김치").amount()).isEqualByComparingTo("15");
         assertThat(item(result.items(), "김치").menuNames()).containsExactly("김치");
         assertThat(result.totalCost()).isEqualByComparingTo("246");
@@ -170,6 +170,12 @@ class MealPlanShortageServiceTest {
     @Test
     @DisplayName("부분 산정과 가격 없는 재료 및 구매 링크 반환")
     void 부분_산정과_가격_없는_재료_및_구매_링크_반환() {
+        // 링크가 없는 재료의 응답 검증을 위해 양파 구매 링크 제거
+        jdbc.update(
+                "DELETE FROM coupang_links WHERE ingredient_id = ?",
+                ingredients.get("양파").getId()
+        );
+
         MealPlan plan = planWith(List.of(amount("양파", "1"), amount("소금", "2")));
         removePrice("양파");
         price("소금", "10", "1", TODAY);
