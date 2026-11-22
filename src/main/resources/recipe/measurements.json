@@ -4,8 +4,8 @@
   "ingredients": [
     { "name": "다진 마늘", "unit": "g", "quantityPerTablespoon": 13 },
     { "name": "소금", "unit": "g", "quantityPerTablespoon": 18, "condition": "고운 정제소금 기준" },
-    { "name": "조미료", "unit": "g", "quantityPerTablespoon": 13, "condition": "미원 기준" },
     { "name": "설탕", "unit": "g", "quantityPerTablespoon": 13, "condition": "백설탕 기준" },
+    { "name": "조미료", "unit": "g", "quantityPerTablespoon": 13, "condition": "미원 기준" },
     { "name": "굴소스", "unit": "g", "quantityPerTablespoon": 19 },
     { "name": "참치액젓", "unit": "g", "quantityPerTablespoon": 16 },
     { "name": "멸치액젓", "unit": "g", "quantityPerTablespoon": 17 },
