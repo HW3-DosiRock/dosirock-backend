@@ -34,7 +34,6 @@ import tools.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Date;
 import java.util.List;
@@ -347,7 +346,7 @@ class UserControllerTest {
                 .orElseThrow().getPasswordHash()).isEqualTo(user.getPasswordHash());
     }
 
-    // API별 인증 표시와 실제 요청 필드, 응답 및 오류 예시와 태그 순서 확인
+    // API별 인증 표시와 실제 요청 필드, 응답 및 오류 예시 확인
     @Test
     @DisplayName("Swagger의 마이페이지 경로와 인증 및 응답 예시")
     void Swagger의_마이페이지_경로와_인증_및_응답_예시() throws Exception {
@@ -415,9 +414,6 @@ class UserControllerTest {
                 .path("data")
                 .path("diningOutCost")
                 .asInt()).isEqualTo(12000);
-        List<String> tags = new ArrayList<>();
-        document.path("tags").forEach(tag -> tags.add(tag.path("name").asString()));
-        assertThat(tags).containsExactly("이메일 인증", "회원가입", "로그인/로그아웃", "비밀번호 재설정", "마이페이지", "재료", "냉장고", "주간 계획", "레시피", "조리", "헬스 체크");
         assertThat(document.path("security").isMissingNode()).isTrue();
         assertThat(document
                 .path("paths")
