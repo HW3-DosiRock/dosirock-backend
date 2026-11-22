@@ -484,7 +484,7 @@ class OpenAiClientTest {
         }
     }
 
-    // 긴 요청의 팩토리 설정이 짧은 요청의 제한시간을 덮지 않는지 확인
+    // 긴 요청의 팩토리(요청 생성기) 설정이 짧은 요청의 제한시간을 덮지 않는지 확인
     @Test
     @DisplayName("동시 요청의 제한시간 독립 적용")
     void 동시_요청의_제한시간_독립_적용() throws Exception {

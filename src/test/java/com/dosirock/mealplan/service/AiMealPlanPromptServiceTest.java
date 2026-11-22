@@ -245,7 +245,7 @@ class AiMealPlanPromptServiceTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
-    // 내부 참조 대상과 모든 객체의 엄격한 필드 구성을 재귀적으로 확인
+    // 내부 참조 대상의 존재와 모든 객체의 추가 필드 금지 및 전체 필드 필수 지정을 재귀적으로 확인
     private void 스키마_구조_확인(JsonNode root, JsonNode node) {
         if (node.isObject()) {
             if (node.has("$ref")) {

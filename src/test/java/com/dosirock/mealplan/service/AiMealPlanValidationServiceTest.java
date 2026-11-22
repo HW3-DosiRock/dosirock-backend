@@ -406,7 +406,7 @@ class AiMealPlanValidationServiceTest {
         assertThat(result.errors()).anyMatch(error -> error.contains("재사용"));
     }
 
-    // 하루 응답에도 엄격한 필드와 자료형 및 대상 요일 검증을 적용하는지 확인
+    // 하루 응답의 형식 오류와 다른 요일 및 주간 전체 응답의 거부 확인
     @ParameterizedTest
     @ValueSource(strings = {"weekday", "extra", "missing", "quantityString", "fractionalMinutes", "wholeWeek", "null", "empty"})
     @DisplayName("요일별 출력의 형식과 대상 요일 오류 거부")
