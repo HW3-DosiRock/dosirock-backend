@@ -120,6 +120,7 @@ class KapePriceClientTest {
                             () -> context.getBean(KapePriceClient.class).fetch(DATE, "9908", "01"));
                     assertThat(exception.getReason()).isEqualTo(Reason.CONFIGURATION);
                     assertThat(exception.isRetryable()).isFalse();
+                    assertThat(context.getBean(KapePriceClient.class).requestCount()).isZero();
                 });
         assertThat(requestCount).hasValue(0);
     }
@@ -277,6 +278,7 @@ class KapePriceClientTest {
         assertThat(exception.getMessage()).doesNotContain(TRIMMED_KEY, "upstream failure", priceUrl);
         assertThat(exception.getCause()).isNull();
         assertThat(requestCount).hasValue(1);
+        assertThat(client.requestCount()).isEqualTo(1);
     }
 
     // 응답 제한시간 초과를 연결 오류와 구분하고 추가 요청 없이 반환
@@ -301,6 +303,7 @@ class KapePriceClientTest {
             assertThat(exception.isRetryable()).isTrue();
             assertThat(exception.getCause()).isNull();
             assertThat(requestCount).hasValue(1);
+            assertThat(shortTimeout.requestCount()).isEqualTo(1);
         } finally {
             release.countDown();
         }
@@ -332,6 +335,7 @@ class KapePriceClientTest {
             assertThat(exception.getReason()).isEqualTo(Reason.NETWORK_ERROR);
             assertThat(exception.isRetryable()).isTrue();
             assertThat(exception.getCause()).isNull();
+            assertThat(closing.requestCount()).isEqualTo(1);
         }
     }
 
@@ -378,6 +382,7 @@ class KapePriceClientTest {
         assertThatThrownBy(() -> client.fetch(DATE, "9908", null))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(requestCount).hasValue(0);
+        assertThat(client.requestCount()).isZero();
     }
 
     // 주소 누락과 잘못된 URI는 요청 주소나 인증키를 담지 않는 설정 오류로 반환
@@ -394,6 +399,19 @@ class KapePriceClientTest {
         assertThat(exception.getCause()).isNull();
         assertThat(exception.getMessage()).doesNotContain(TRIMMED_KEY);
         assertThat(requestCount).hasValue(0);
+        assertThat(invalid.requestCount()).isZero();
+    }
+
+    // 성공과 실패 요청을 모두 실제 요청 수에 누적하는지 확인
+    @Test
+    @DisplayName("성공과 실패 요청의 실제 요청 횟수 누적")
+    void 성공과_실패_요청의_실제_요청_횟수_누적() {
+        client.fetch(DATE, "9908", "01");
+        handler = exchange -> 응답(exchange, 500, "");
+        실패();
+
+        assertThat(client.requestCount()).isEqualTo(2);
+        assertThat(requestCount).hasValue(2);
     }
 
     // 운영 설정의 개별 요청 제한시간 확인
