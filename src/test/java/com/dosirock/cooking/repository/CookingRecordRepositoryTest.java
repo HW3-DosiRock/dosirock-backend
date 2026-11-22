@@ -602,6 +602,110 @@ class CookingRecordRepositoryTest {
         assertThat(ingredientRepository.findById(재료("닭고기").getId())).isPresent();
     }
 
+    // 한국 기준 월 시작을 포함하고 다음 달 시작과 다른 사용자의 기록 제외
+    @Test
+    @DisplayName("월간 집계의 시작 포함과 종료 제외 및 사용자 구분")
+    void 월간_집계의_시작_포함과_종료_제외_및_사용자_구분() {
+        var day = 저장한_요일(DayOfWeek.MONDAY);
+        var plan = day.getMealPlan();
+        Instant from = Instant.parse("2026-10-31T15:00:00Z");
+        Instant until = Instant.parse("2026-11-30T15:00:00Z");
+        월간_기록(plan.getDays().get(0), from.minusNanos(1000), "1000", CostEstimationStatus.COMPLETE);
+        월간_기록(plan.getDays().get(1), from, "6000", CostEstimationStatus.COMPLETE);
+        월간_기록(plan.getDays().get(2), until.minusNanos(1000), "13000", CostEstimationStatus.PARTIAL);
+        월간_기록(plan.getDays().get(3), until, "1000", CostEstimationStatus.COMPLETE);
+        월간_기록(저장한_요일(DayOfWeek.MONDAY), from, "1000", CostEstimationStatus.COMPLETE);
+
+        var result = recordRepository.summarizeByUserIdAndCompletedAtRange(plan.getUser().getId(), from, until);
+
+        assertThat(result.getCompletedCount()).isEqualTo(2);
+        assertThat(result.getEstimatedSavings()).isEqualByComparingTo("5000");
+        assertThat(result.getPartialEstimationCount()).isEqualTo(1);
+        assertThat(result.getUnavailableEstimationCount()).isZero();
+    }
+
+    // 미산정 횟수는 포함하되 null 절약액은 합산하지 않고 음수 합계 유지
+    @Test
+    @DisplayName("부분 산정과 미산정의 집계 및 음수 합계 유지")
+    void 부분_산정과_미산정의_집계_및_음수_합계_유지() {
+        var plan = 저장한_요일(DayOfWeek.MONDAY).getMealPlan();
+        월간_기록(plan.getDays().get(0), COMPLETED_AT, "13000", CostEstimationStatus.COMPLETE);
+        월간_기록(plan.getDays().get(1), COMPLETED_AT, "14000", CostEstimationStatus.PARTIAL);
+        월간_기록(plan.getDays().get(2), COMPLETED_AT, "0", CostEstimationStatus.UNAVAILABLE);
+        var result = recordRepository.summarizeByUserIdAndCompletedAtRange(
+                plan.getUser().getId(),
+                Instant.parse("2026-10-31T15:00:00Z"),
+                Instant.parse("2026-11-30T15:00:00Z")
+        );
+        assertThat(result.getCompletedCount()).isEqualTo(3);
+        assertThat(result.getEstimatedSavings()).isEqualByComparingTo("-3000");
+        assertThat(result.getPartialEstimationCount()).isEqualTo(1);
+        assertThat(result.getUnavailableEstimationCount()).isEqualTo(1);
+    }
+
+    // 기록 없음과 전체 미산정의 0원을 미산정 기록 수로 구분
+    @Test
+    @DisplayName("빈 기록과 전체 미산정의 정상 0원 구분")
+    void 빈_기록과_전체_미산정의_정상_0원_구분() {
+        var day = 저장한_요일(DayOfWeek.MONDAY);
+        Long userId = day.getMealPlan().getUser().getId();
+        Instant from = Instant.parse("2026-10-31T15:00:00Z");
+        Instant until = Instant.parse("2026-11-30T15:00:00Z");
+        var empty = recordRepository.summarizeByUserIdAndCompletedAtRange(userId, from, until);
+        assertThat(empty.getCompletedCount()).isZero();
+        assertThat(empty.getEstimatedSavings()).isZero();
+        assertThat(empty.getPartialEstimationCount()).isZero();
+        assertThat(empty.getUnavailableEstimationCount()).isZero();
+
+        월간_기록(day, COMPLETED_AT, "0", CostEstimationStatus.UNAVAILABLE);
+        var unavailable = recordRepository.summarizeByUserIdAndCompletedAtRange(userId, from, until);
+        assertThat(unavailable.getCompletedCount()).isEqualTo(1);
+        assertThat(unavailable.getEstimatedSavings()).isZero();
+        assertThat(unavailable.getUnavailableEstimationCount()).isEqualTo(1);
+    }
+
+    // 다음 달 메뉴를 미리 조리한 기록도 계획 날짜가 아닌 실제 완료 월에 포함
+    @Test
+    @DisplayName("다음 달 계획의 사전 조리와 실제 완료 월 집계")
+    void 다음_달_계획의_사전_조리와_실제_완료_월_집계() {
+        var day = 저장한_요일(DayOfWeek.TUESDAY);
+        var plan = day.getMealPlan();
+        jdbcTemplate.update("UPDATE meal_plans SET week_start_date = ? WHERE id = ?",
+                LocalDate.of(2026, 11, 30), plan.getId());
+        entityManager.refresh(plan);
+        월간_기록(day, Instant.parse("2026-11-28T03:00:00Z"), "6000", CostEstimationStatus.COMPLETE);
+        var saved = recordRepository.findByDayIdAndUserId(day.getId(), plan.getUser().getId())
+                .orElseThrow();
+        assertThat(saved.getPlanDate()).isEqualTo(LocalDate.of(2026, 12, 1));
+        var november = recordRepository.summarizeByUserIdAndCompletedAtRange(
+                plan.getUser().getId(),
+                Instant.parse("2026-10-31T15:00:00Z"),
+                Instant.parse("2026-11-30T15:00:00Z")
+        );
+        assertThat(november.getCompletedCount()).isEqualTo(1);
+        assertThat(november.getEstimatedSavings()).isEqualByComparingTo("6000");
+        var december = recordRepository.summarizeByUserIdAndCompletedAtRange(
+                plan.getUser().getId(),
+                Instant.parse("2026-11-30T15:00:00Z"),
+                Instant.parse("2026-12-31T15:00:00Z")
+        );
+        assertThat(december.getCompletedCount()).isZero();
+    }
+
+    // 완료 시각과 산정 상태를 지정하고 당시 외식 기준 금액과 재료 사용 내역 저장
+    private void 월간_기록(MealPlanDay day, Instant completedAt, String cost, CostEstimationStatus status) {
+        recordRepository.saveAndFlush(new CookingRecord(
+                day.getMealPlan().getUser(),
+                day,
+                completedAt,
+                new BigDecimal(cost),
+                status,
+                12000,
+                메뉴(),
+                사용량(status != CostEstimationStatus.COMPLETE, status == CostEstimationStatus.UNAVAILABLE)
+        ));
+    }
+
     // 사용자와 월~금 구성을 가진 확정 계획 저장 후 요청한 요일 반환
     private MealPlanDay 저장한_요일(DayOfWeek weekday) {
         User user = userRepository.saveAndFlush(new User(
