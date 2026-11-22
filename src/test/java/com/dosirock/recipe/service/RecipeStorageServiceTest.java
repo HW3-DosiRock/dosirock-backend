@@ -450,6 +450,51 @@ class RecipeStorageServiceTest {
         ).isZero();
     }
 
+    // 완료 전후 뒤 요일의 배분량은 같고 저장된 조리 단계는 재사용
+    @Test
+    @DisplayName("완료 요일 제외 후 뒤 요일의 중복 배분 방지")
+    void 완료_요일_제외_후_뒤_요일의_중복_배분_방지() {
+        var before = service.getOrCreate(user.getId(), session, menu.getId()).response();
+        완료_표시(soup.getDay().getId());
+        jdbc.update("UPDATE inventory_items SET quantity = 50 WHERE user_id = ? AND ingredient_id = ?",
+                user.getId(), ingredients.get("닭고기").getId());
+
+        var after = service.getOrCreate(user.getId(), session, menu.getId()).response();
+
+        assertThat(재료(after, "닭고기").availableQuantity()).isEqualByComparingTo("50");
+        assertThat(재료(after, "닭고기").shortageQuantity()).isEqualByComparingTo("70");
+        assertThat(after.steps()).isEqualTo(before.steps());
+        verify(generation).generate(any());
+    }
+
+    // 완료 여부가 현재 재고의 의미를 바꾸지 않도록 같은 요일의 앞선 사용량도 제외
+    @Test
+    @DisplayName("완료 메뉴의 현재 재고 기준 계산과 같은 요일 중복 배분 제외")
+    void 완료_메뉴의_현재_재고_기준_계산과_같은_요일_중복_배분_제외() {
+        Long dishId = jdbc.queryForObject(
+                "SELECT id FROM meal_plan_menus WHERE meal_plan_day_id = ? AND soup = false",
+                Long.class, soup.getDay().getId());
+        var before = service.getOrCreate(user.getId(), session, dishId).response();
+        완료_표시(soup.getDay().getId());
+        jdbc.update("UPDATE inventory_items SET quantity = 20 WHERE user_id = ? AND ingredient_id = ?",
+                user.getId(), ingredients.get("닭고기").getId());
+        var after = service.getOrCreate(user.getId(), session, dishId).response();
+        assertThat(재료(after, "닭고기").availableQuantity()).isEqualByComparingTo("20");
+        assertThat(재료(after, "닭고기").shortageQuantity()).isEqualByComparingTo("30");
+        assertThat(after.steps()).isEqualTo(before.steps());
+        verify(generation).generate(any());
+    }
+
+    // 조회 제외 검증용 완료 기록, 실제 차감과 기록의 일치는 CookingServiceTest에서 검증
+    private void 완료_표시(Long dayId) {
+        jdbc.update("""
+                INSERT INTO cooking_records
+                (user_id, meal_plan_day_id, plan_date, completed_at, servings,
+                 estimated_cost, estimation_status, dining_out_cost, estimated_savings)
+                VALUES (?, ?, ?, ?, 1, 0, 'COMPLETE', 12000, 12000)
+                """, user.getId(), dayId, plan.getWeekStartDate(), Timestamp.from(NOW));
+    }
+
     // 실제 재료 ID를 유지하는 비과금 조리법 응답
     private AiRecipeResponse 응답(AiRecipeRequest input) {
         return new AiRecipeResponse(AiRecipeResponse.Status.OK, null, List.of(

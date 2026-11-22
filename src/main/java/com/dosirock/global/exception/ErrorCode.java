@@ -125,6 +125,12 @@ public enum ErrorCode {
     // 상세 조리법 생성의 전체 제한시간 초과
     RECIPE_GENERATION_TIMEOUT(HttpStatus.GATEWAY_TIMEOUT, "생성 시간이 초과됐습니다. 다시 시도해 주세요."),
 
+    // 확정 전 계획의 조리 완료 요청 거부
+    COOKING_PLAN_NOT_CONFIRMED(HttpStatus.CONFLICT, "주간 계획을 확정한 후 조리 완료해 주세요."),
+
+    // 다른 요청 키로 이미 완료한 요일을 다시 완료하는 요청 거부
+    COOKING_ALREADY_COMPLETED(HttpStatus.CONFLICT, "이미 조리 완료한 요일입니다."),
+
     // 반환값 검증 실패 또는 예상하지 못한 서버 오류
     INTERNAL_SERVER_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버 오류가 발생했습니다.");
 

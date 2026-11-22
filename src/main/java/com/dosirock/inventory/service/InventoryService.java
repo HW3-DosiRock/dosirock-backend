@@ -53,7 +53,7 @@ public class InventoryService {
     private final InventoryItemRepository inventoryItemRepository;
     // 공통 재료의 존재 여부와 관리 기준 조회
     private final IngredientRepository ingredientRepository;
-    // 재고 변경의 사용자 행 락과 현재 세션 확인
+    // 재고 변경 요청의 사용자 행 락과 현재 로그인 세션 재확인
     private final UserService userService;
     // 이전 성공 응답 조회와 요청 처리 기록 저장
     private final IdempotencyService idempotencyService;

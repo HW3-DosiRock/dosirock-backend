@@ -1,5 +1,6 @@
 package com.dosirock.mealplan.service;
 
+import com.dosirock.cooking.repository.CookingRecordRepository;
 import com.dosirock.global.exception.BusinessException;
 import com.dosirock.global.exception.ErrorCode;
 import com.dosirock.ingredient.domain.Ingredient;
@@ -40,6 +41,9 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class MealPlanShortageService {
 
+    // 부족량 계산에서 제외할 조리 완료 요일 조회
+    private final CookingRecordRepository cookingRecordRepository;
+
     // 다른 계정의 계획 조회를 막기 위한 계획 소유 확인
     private final MealPlanRepository mealPlanRepository;
     // 요일별 상비 반찬과 재료 기준 정보 조회
@@ -60,6 +64,10 @@ public class MealPlanShortageService {
         mealPlanRepository.findByIdAndUserId(mealPlanId, userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.MEALPLAN_NOT_FOUND));
 
+        Set<Long> completedDays = new HashSet<>(cookingRecordRepository.findCompletedDayIdsByUserIdAndMealPlanId(
+                userId,
+                mealPlanId
+        ));
         // 요일마다 조회를 반복하지 않도록 메뉴 사용량과 상비 반찬을 각각 일괄 조회
         Map<Long, List<MealPlanMenu>> menusByDay = mealPlanMenuRepository.findAllWithIngredientsByMealPlanId(mealPlanId)
                 .stream()
@@ -67,6 +75,10 @@ public class MealPlanShortageService {
         Map<Long, Ingredient> ingredients = new HashMap<>();
         List<Requirement> requirements = new ArrayList<>();
         for (var day : mealPlanDayRepository.findAllWithReadySidesByMealPlanId(mealPlanId)) {
+            // 완료한 요일은 실제 재고에서 이미 차감했으므로 필요량에서 제외
+            if (completedDays.contains(day.getId())) {
+                continue;
+            }
             // 메뉴 이름이 월~금 순서를 유지하도록 같은 요일의 국과 요리, 상비 반찬 순으로 입력 구성
             for (var menu : menusByDay.getOrDefault(day.getId(), List.of())) {
                 for (var amount : menu.getIngredients()) {

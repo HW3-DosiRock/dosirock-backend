@@ -294,7 +294,19 @@ class MealPlanControllerTest {
             assertThat(schema.isMissingNode()).as(schemaName).isFalse();
             assertThat(schema.toString()).doesNotContain("\"shortages\"", "\"steps\"");
         }
-        assertThat(body).contains("remainingDailyCount", "resetsAt", "mealPlanId", "menuId", "readySides");
+        assertThat(body).contains("remainingDailyCount", "resetsAt", "mealPlanId", "menuId", "readySides", "completed");
+        assertThat(docs.path("components").path("schemas").path("DayPlan").path("properties").has("completed")).isTrue();
+        // 조회와 생성, 두 다시 제안의 예시도 실제 요일별 완료 필드를 포함
+        for (String path : List.of("/api/meal-plans/current", "/api/meal-plans",
+                "/api/meal-plans/{mealPlanId}/regenerate", "/api/meal-plans/{mealPlanId}/days/{dayOfWeek}/regenerate")) {
+            var operation = docs.path("paths").path(path).path(path.endsWith("current") ? "get" : "post");
+            var examples = operation.path("responses").path(path.equals("/api/meal-plans") ? "201" : "200")
+                    .path("content").path("application/json").path("examples");
+            examples.forEach(example -> {
+                var days = example.path("value").path("data").path("plan").path("days");
+                days.forEach(dayPlan -> assertThat(dayPlan.has("completed")).isTrue());
+            });
+        }
         JsonNode day = docs.path("paths")
                 .path("/api/meal-plans/{mealPlanId}/days/{dayOfWeek}/regenerate")
                 .path("post");

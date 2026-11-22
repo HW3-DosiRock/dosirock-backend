@@ -23,6 +23,7 @@ import java.util.Map;
 @Service
 public class AiMealPlanPromptService {
 
+    // 주간 계획 입력과 응답 형식의 JSON 변환
     private final ObjectMapper mapper;
     // 입력 검증과 재료 기준 구성을 공유
     private final AiMealPlanValidationService validation;

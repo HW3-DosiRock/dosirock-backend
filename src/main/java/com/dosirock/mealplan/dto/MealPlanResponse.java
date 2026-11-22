@@ -50,7 +50,10 @@ public record MealPlanResponse(
             List<MenuIngredient> readySides,
 
             @Schema(description = "해당 요일 계획 다시 제안의 남은 일일 횟수", minimum = "0", maximum = "2")
-            int remainingResuggestionCount
+            int remainingResuggestionCount,
+
+            @Schema(description = "해당 요일의 조리 완료 여부")
+            boolean completed
     ) {
     }
 

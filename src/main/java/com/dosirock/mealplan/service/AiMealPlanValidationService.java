@@ -34,6 +34,7 @@ import java.util.Set;
 public class AiMealPlanValidationService {
 
     private final Validator validator;
+    // 자동 형 변환 전에 응답 JSON의 실제 자료형 확인
     private final ObjectMapper mapper;
     // 공통 설정을 건드리지 않고 추가 필드와 필드 누락 및 실수 보정을 거부
     private final ObjectReader reader;

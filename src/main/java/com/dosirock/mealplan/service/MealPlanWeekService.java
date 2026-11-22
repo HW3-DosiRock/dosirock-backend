@@ -17,7 +17,7 @@ public class MealPlanWeekService {
     // 대상 주와 요일 판정의 기준 시간대
     private static final ZoneId KOREA = ZoneId.of("Asia/Seoul");
 
-    // 한국 날짜 판정에 사용할 현재 시각 제공
+    // 한국 기준 대상 주 판정용 Clock
     private final Clock clock;
 
     // 현재 시각 기준 대상 주 시작일과 요일 기본 선택 날짜 계산
