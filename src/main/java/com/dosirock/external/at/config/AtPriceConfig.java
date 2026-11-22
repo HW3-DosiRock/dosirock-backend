@@ -18,7 +18,7 @@ public class AtPriceConfig {
     public static final Duration READ_TIMEOUT = Duration.ofSeconds(10);
 
     // Spring Boot의 메시지 변환 설정을 유지한 aT 전용 Client
-    // 요청마다 제한시간이 같아 팩토리를 호출별로 만들지 않고 하나만 사용
+    // 요청마다 제한시간이 같아 팩토리(요청 생성기)를 호출별로 만들지 않고 하나만 사용
     // 재시도는 이 Client를 호출하는 수집 계층에서 관리하며 HttpClient의 별도 재시도 설정은 추가하지 않음
     @Bean
     public RestClient atPriceRestClient(RestClient.Builder builder) {
