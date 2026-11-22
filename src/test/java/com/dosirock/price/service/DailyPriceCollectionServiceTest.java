@@ -4,11 +4,14 @@ import com.dosirock.external.at.AtPriceClient;
 import com.dosirock.external.at.exception.AtPriceException;
 import com.dosirock.external.kape.KapePriceClient;
 import com.dosirock.external.kape.exception.KapePriceException;
+import com.dosirock.price.domain.PriceSource;
+import com.dosirock.price.repository.PriceHistoryRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -29,7 +32,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-// 실제 수집 없이 출처별 독립 실행, 같은 날 재실행 생략, 결과와 실패 로그 검증
+// 실제 수집 없이 출처별 독립 실행. 같은 날 재실행 생략, 앱 시작 시 수집, 결과와 실패 로그 검증
 @ExtendWith(OutputCaptureExtension.class)
 class DailyPriceCollectionServiceTest {
 
@@ -40,12 +43,14 @@ class DailyPriceCollectionServiceTest {
     private final KapePriceCollectionService kapeCollectionService = mock(KapePriceCollectionService.class);
     private final AtPriceClient atClient = mock(AtPriceClient.class);
     private final KapePriceClient kapeClient = mock(KapePriceClient.class);
+    private final PriceHistoryRepository historyRepository = mock(PriceHistoryRepository.class);
     private final Clock clock = mock(Clock.class);
     private final DailyPriceCollectionService service = new DailyPriceCollectionService(
             atCollectionService,
             kapeCollectionService,
             atClient,
             kapeClient,
+            historyRepository,
             clock
     );
 
@@ -162,6 +167,55 @@ class DailyPriceCollectionServiceTest {
         assertThat(output.getOut()).contains("KAPE 가격 수집 실패: INTERRUPTED");
         verify(kapeCollectionService, times(2)).collect();
         verify(atCollectionService, times(1)).collect();
+    }
+
+    // 앱 시작 시 이력이 없는 KAPE만 수집하고 이력이 있는 aT는 호출하지 않음
+    @Test
+    @DisplayName("앱 시작 시 이력이 없는 출처만 수집")
+    void 앱_시작_시_이력이_없는_출처만_수집(CapturedOutput output) {
+        when(historyRepository.existsByMappingSource(PriceSource.AT)).thenReturn(true);
+
+        service.collectWithoutHistory();
+
+        verify(atCollectionService, never()).collect();
+        verify(kapeCollectionService).collect();
+        assertThat(output.getOut()).contains("KAPE 가격 수집 완료");
+    }
+
+    // 두 출처 모두 이력이 있으면 앱 시작 시 수집하지 않음
+    @Test
+    @DisplayName("이력이 있으면 앱 시작 시 수집 생략")
+    void 이력이_있으면_앱_시작_시_수집_생략() {
+        when(historyRepository.existsByMappingSource(PriceSource.AT)).thenReturn(true);
+        when(historyRepository.existsByMappingSource(PriceSource.KAPE)).thenReturn(true);
+
+        service.collectWithoutHistory();
+
+        verify(atCollectionService, never()).collect();
+        verify(kapeCollectionService, never()).collect();
+    }
+
+    // 앱 시작 시 수집이 성공해도 성공일을 남기지 않아 같은 날 06:00 예약 수집은 실행
+    @Test
+    @DisplayName("앱 시작 시 수집 후 같은 날 예약 수집 유지")
+    void 앱_시작_시_수집_후_같은_날_예약_수집_유지() {
+        service.collectWithoutHistory();
+
+        service.collect();
+
+        verify(atCollectionService, times(2)).collect();
+        verify(kapeCollectionService, times(2)).collect();
+    }
+
+    // 자동 실행을 끈 테스트 설정에서는 예약 실행과 앱 시작 시 수집의 Bean을 만들지 않는 조건 확인
+    @Test
+    @DisplayName("자동 실행 설정의 Bean 생성 조건")
+    void 자동_실행_설정의_Bean_생성_조건() {
+        ConditionalOnProperty condition = DailyPriceCollectionService.class.getAnnotation(ConditionalOnProperty.class);
+
+        assertThat(condition.name()).containsExactly("app.scheduling.enabled");
+        assertThat(condition.havingValue()).isEqualTo("true");
+        assertThat(condition.matchIfMissing()).isTrue();
     }
 
     // 설정한 cron과 시간대로 계산한 실행 시각이 한국 시간 06시부터 09시까지 매시 정각이고 다음 날 06시로 이어지는지 확인

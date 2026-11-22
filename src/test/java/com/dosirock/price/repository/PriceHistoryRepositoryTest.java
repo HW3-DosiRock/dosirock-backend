@@ -591,6 +591,21 @@ class PriceHistoryRepositoryTest {
                 withoutHistory.getId(), SURVEY_DATE, QUANTITY, IngredientUnit.G)).isEmpty();
     }
 
+    // 출처별 이력 존재 여부를 다른 출처의 이력과 구분해 확인, 기존 aT와 KAPE 이력은 테스트 트랜잭션 안에서만 삭제
+    @Test
+    @DisplayName("가격 출처별 이력 존재 확인")
+    void 가격_출처별_이력_존재_확인() {
+        jdbcTemplate.update("""
+                DELETE FROM price_histories
+                WHERE mapping_id IN (SELECT id FROM price_mappings WHERE source IN ('AT', 'KAPE'))
+                """);
+        priceHistoryRepository.saveAndFlush(이력(매핑(IngredientUnit.G, PriceSource.AT), SURVEY_DATE));
+
+        assertThat(priceHistoryRepository.existsByMappingSource(PriceSource.AT)).isTrue();
+        assertThat(priceHistoryRepository.existsByMappingSource(PriceSource.KAPE)).isFalse();
+        assertThat(priceHistoryRepository.existsByMappingSource(PriceSource.REFERENCE_CSV)).isTrue();
+    }
+
     // 기존 초기 데이터와 겹치지 않는 이름과 분류 내 순서로 테스트 매핑 생성
     private PriceMapping 매핑(IngredientUnit unit, PriceSource source) {
         Ingredient ingredient = ingredientRepository.saveAndFlush(new Ingredient(
