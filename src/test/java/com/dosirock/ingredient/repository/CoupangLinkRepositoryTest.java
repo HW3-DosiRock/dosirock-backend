@@ -88,8 +88,8 @@ class CoupangLinkRepositoryTest {
             김치, https://link.coupang.com/a/iSFQfTO2Me
             다진 마늘, https://link.coupang.com/a/iPEq34Xh9g
             소금, https://link.coupang.com/a/iPFjst16ey
-            조미료, https://link.coupang.com/a/iPE0djzxfg
             설탕, https://link.coupang.com/a/iPExb9wiDA
+            조미료, https://link.coupang.com/a/iPE0djzxfg
             간장, https://link.coupang.com/a/iSGcbDovdY
             굴소스, https://link.coupang.com/a/iPEOJ6zO5A
             참치액젓, https://link.coupang.com/a/iPFhbEyh8C
