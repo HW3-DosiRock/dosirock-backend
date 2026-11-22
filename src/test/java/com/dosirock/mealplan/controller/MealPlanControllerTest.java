@@ -518,7 +518,8 @@ class MealPlanControllerTest {
                         .value(hasItem("https://link.coupang.com/a/iPFjst16ey")))
                 .andExpect(jsonPath("$.data.items[?(@.name == '양파')].amount").value(hasItem(150)))
                 .andExpect(jsonPath("$.data.items[?(@.name == '양파')].managementType").value(hasItem("QUANTITY")))
-                .andExpect(jsonPath("$.data.items[?(@.name == '양파')].purchaseUrl").value(hasItem(nullValue())))
+                .andExpect(jsonPath("$.data.items[?(@.name == '양파')].purchaseUrl")
+                        .value(hasItem("https://link.coupang.com/a/iSBuV5gSrY")))
                 .andExpect(jsonPath("$.data.costEstimationStatus").value("PARTIAL"))
                 .andExpect(jsonPath("$.data.totalCost").isNumber())
                 .andExpect(jsonPath("$.data.missingPriceIngredientIds.length()").value(2));
@@ -608,7 +609,7 @@ class MealPlanControllerTest {
                 .andExpect(jsonPath("$.error.code").value("AUTH_ACCESS_TOKEN_INVALID"));
     }
 
-    // 새 응답의 필드와 구매 링크 null 규칙, 기존 요청 Item과 구분된 스키마 확인
+    // 부족 재료의 응답 필드와 구매 링크 예시, 요청 Item과 구분된 응답 스키마 확인
     @Test
     @DisplayName("부족 재료 Swagger의 경로와 응답 및 예시")
     void 부족_재료_Swagger의_경로와_응답_및_예시() throws Exception {
@@ -627,22 +628,34 @@ class MealPlanControllerTest {
                 .path("200")
                 .path("content")
                 .path("application/json");
-        assertThat(content.path("schema").path("$ref").asString()).contains("MealPlanShortageResponse");
+        assertThat(content.path("schema")
+                .path("$ref").asString()).contains("MealPlanShortageResponse");
         assertThat(content.path("examples").size()).isEqualTo(4);
         for (var entry : content.path("examples").properties()) {
             JsonNode value = entry.getValue().path("value");
             JsonNode example = value.isTextual() ? mapper.readTree(value.asString()) : value;
             assertThat(example.path("success").asBoolean()).isTrue();
-            assertThat(example.path("data").has("costEstimationStatus")).isTrue();
-            assertThat(example.path("data").has("missingPriceIngredientIds")).isTrue();
+            JsonNode data = example.path("data");
+            assertThat(data.has("costEstimationStatus")).isTrue();
+            assertThat(data.has("missingPriceIngredientIds")).isTrue();
+            for (JsonNode ingredient : data.path("items")) {
+                if (ingredient.path("name").asString().equals("양파")) {
+                    assertThat(ingredient.path("purchaseUrl").asString())
+                            .isEqualTo("https://link.coupang.com/a/iSBuV5gSrY");
+                }
+            }
         }
-        JsonNode schemas = docs.path("components").path("schemas");
-        JsonNode item = schemas.path("MealPlanShortageItem").path("properties");
+        JsonNode schemas = docs.path("components")
+                .path("schemas");
+        JsonNode item = schemas.path("MealPlanShortageItem")
+                .path("properties");
         for (String field : List.of("amount", "managementType", "menuNames", "priceInfo", "purchaseUrl")) {
             assertThat(item.has(field)).isTrue();
         }
-        assertThat(schemas.path("Item").path("properties").has("quantity")).isTrue();
-        assertThat(schemas.path("Item").path("properties").has("priceInfo")).isFalse();
+        JsonNode requestItem = schemas.path("Item")
+                .path("properties");
+        assertThat(requestItem.has("quantity")).isTrue();
+        assertThat(requestItem.has("priceInfo")).isFalse();
     }
 
     // 실제 HTTP 생성 응답에서 계획 ID 확보

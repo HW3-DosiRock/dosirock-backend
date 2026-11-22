@@ -44,25 +44,67 @@ class CoupangLinkRepositoryTest {
     // 제공된 제휴 URL과 연결 재료의 저장값 일치 확인
     @ParameterizedTest
     @CsvSource(textBlock = """
-            다진 마늘, https://link.coupang.com/a/iPEq34Xh9g
-            설탕, https://link.coupang.com/a/iPExb9wiDA
-            조미료, https://link.coupang.com/a/iPE0djzxfg
-            굴소스, https://link.coupang.com/a/iPEOJ6zO5A
-            참치액젓, https://link.coupang.com/a/iPFhbEyh8C
-            미림(맛술), https://link.coupang.com/a/iPFii4uTmf
-            소금, https://link.coupang.com/a/iPFjst16ey
-            멸치액젓, https://link.coupang.com/a/iPFrMnEQAS
-            새우젓, https://link.coupang.com/a/iPFtHNXqxM
-            건다시마, https://link.coupang.com/a/iPFy1zzJhA
-            마른미역, https://link.coupang.com/a/iPFAXR5G4O
-            양상추, https://link.coupang.com/a/iPFKf0HOYS
+            양파, https://link.coupang.com/a/iSBuV5gSrY
+            대파, https://link.coupang.com/a/iSBDM5tC8q
+            쪽파, https://link.coupang.com/a/iSBP3DnRXU
+            마늘, https://link.coupang.com/a/iSBWoAtVoz
             콩나물, https://link.coupang.com/a/iPFLQn0rHo
+            당근, https://link.coupang.com/a/iSDdjpBO2u
+            고구마, https://link.coupang.com/a/iSDFyhrZu0
+            감자, https://link.coupang.com/a/iSDPWACsUu
+            무, https://link.coupang.com/a/iSEiASGxeS
+            배추, https://link.coupang.com/a/iSDJLes0GG
+            양배추, https://link.coupang.com/a/iSDUxkRa4i
+            양상추, https://link.coupang.com/a/iPFKf0HOYS
+            상추, https://link.coupang.com/a/iSD3fAiw4y
+            깻잎, https://link.coupang.com/a/iSEPmStW7o
+            시금치, https://link.coupang.com/a/iSDZDpLIaq
+            애호박, https://link.coupang.com/a/iSDpCZyST6
+            오이, https://link.coupang.com/a/iSD9B696TA
+            오이맛고추, https://link.coupang.com/a/iSElMG60iq
+            꽈리고추, https://link.coupang.com/a/iSEq83mLW8
+            청양고추, https://link.coupang.com/a/iSEyKC3oQu
+            토마토, https://link.coupang.com/a/iSEdjeb3jE
+            가지, https://link.coupang.com/a/iSED83FHYO
+            미나리, https://link.coupang.com/a/iSEKO5SdpI
+            부추, https://link.coupang.com/a/iSESZmCAHA
+            팽이버섯, https://link.coupang.com/a/iSE4X6jIQu
+            느타리버섯, https://link.coupang.com/a/iSE9UNVgf6
+            새송이버섯, https://link.coupang.com/a/iSFbXAEPmK
             양송이버섯, https://link.coupang.com/a/iPFNaOT4WO
             표고버섯, https://link.coupang.com/a/iPFOoDvoXc
+            돼지 앞다리살, https://link.coupang.com/a/iSCAb72QuG
+            돼지 목살, https://link.coupang.com/a/iSCDsQrlSu
+            삼겹살, https://link.coupang.com/a/iSCbSCeDzE
+            삼겹살(수입), https://link.coupang.com/a/iSCuESr88q
+            소고기(수입), https://link.coupang.com/a/iSB6VsrqLs
+            닭고기, https://link.coupang.com/a/iSCNcd6hmC
+            마른미역, https://link.coupang.com/a/iPFAXR5G4O
+            맛김, https://link.coupang.com/a/iSFsM4nLzg
             북어, https://link.coupang.com/a/iPFQfi2pBk
+            달걀, https://link.coupang.com/a/iSFxtyQcGO
+            두부, https://link.coupang.com/a/iSFEPNjv0m
+            우유, https://link.coupang.com/a/iSFISqiVy0
+            김치, https://link.coupang.com/a/iSFQfTO2Me
+            다진 마늘, https://link.coupang.com/a/iPEq34Xh9g
+            소금, https://link.coupang.com/a/iPFjst16ey
+            설탕, https://link.coupang.com/a/iPExb9wiDA
+            조미료, https://link.coupang.com/a/iPE0djzxfg
+            간장, https://link.coupang.com/a/iSGcbDovdY
+            굴소스, https://link.coupang.com/a/iPEOJ6zO5A
+            참치액젓, https://link.coupang.com/a/iPFhbEyh8C
+            멸치액젓, https://link.coupang.com/a/iPFrMnEQAS
+            고춧가루, https://link.coupang.com/a/iSFYfg9kHc
+            고추장, https://link.coupang.com/a/iSFUh0pPwG
+            된장, https://link.coupang.com/a/iSF69Wr2Iu
+            새우젓, https://link.coupang.com/a/iPFtHNXqxM
+            미림(맛술), https://link.coupang.com/a/iPFii4uTmf
+            깨, https://link.coupang.com/a/iSF3I1GUuG
+            건다시마, https://link.coupang.com/a/iPFy1zzJhA
+            마른멸치, https://link.coupang.com/a/iSFjrQKso0
             """)
-    @DisplayName("초기 구매 링크의 재료 연결과 URL 일치")
-    void 초기_구매_링크의_재료_연결과_URL_일치(String name, String url) {
+    @DisplayName("등록된 구매 링크의 재료 연결과 URL 일치")
+    void 등록된_구매_링크의_재료_연결과_URL_일치(String name, String url) {
         Ingredient ingredient = ingredientRepository.findAllByOrderByCategoryAscDisplayOrderAsc().stream()
                 .filter(item -> item.getName().equals(name))
                 .findFirst()
@@ -76,11 +118,11 @@ class CoupangLinkRepositoryTest {
         });
     }
 
-    // 제공되지 않은 재료에 임의 구매 링크가 생성되지 않는지 확인
+    // 전체 재료의 구매 링크 등록 확인
     @Test
-    @DisplayName("초기 구매 링크 16종 등록")
-    void 초기_구매_링크_16종_등록() {
-        assertThat(coupangLinkRepository.count()).isEqualTo(16);
+    @DisplayName("전체 재료 58종의 구매 링크 등록")
+    void 전체_재료_58종의_구매_링크_등록() {
+        assertThat(coupangLinkRepository.count()).isEqualTo(58);
     }
 
     // 영속성 컨텍스트를 비운 뒤에도 URL의 쿼리와 경로 원문 보존 확인
