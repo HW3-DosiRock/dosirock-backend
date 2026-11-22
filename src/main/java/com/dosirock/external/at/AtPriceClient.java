@@ -88,8 +88,8 @@ public class AtPriceClient {
         }
     }
 
-    // 요청 주소 구성, 인증키는 앞뒤 공백 제거 후 URI 변수로 전달해 한 번만 엄격하게 인코딩
-    // UriComponentsBuilder#encode(): 템플릿을 먼저 인코딩하고 URI 변수는 +, / 등도 인코딩
+    // 요청 주소 구성, 인증키는 앞뒤 공백 제거 후 URI 변수로 전달해 한 번만 인코딩
+    // UriComponentsBuilder#encode(): URI 변수의 +, /, = 같은 특수 문자까지 인코딩
     // 완성된 URI 객체를 그대로 전달해 RestClient에서 다시 인코딩하지 않음
     private URI requestUri(int pageNo) {
         return UriComponentsBuilder.fromUriString(properties.priceUrl())

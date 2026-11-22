@@ -52,7 +52,7 @@ import static org.assertj.core.api.Assertions.catchThrowableOfType;
 // 로컬 HTTP 서버를 이용한 aT 단일 페이지 호출과 오류 구분 및 요청별 제한시간 검증
 class AtPriceClientTest {
 
-    // 엄격한 인코딩이 필요한 문자와 앞뒤 공백을 포함한 테스트 인증키
+    // 인코딩이 필요한 +, /, =와 앞뒤 공백을 포함한 테스트 인증키
     private static final String SERVICE_KEY = " local+test/key= ";
     private static final String TRIMMED_KEY = "local+test/key=";
     // 실제 응답 형식을 따른 행: 가격과 규격은 문자열, 지난주 가격은 null 가능
@@ -155,12 +155,51 @@ class AtPriceClientTest {
 
         assertThat(page.totalCount()).isEqualTo(3);
         assertThat(page.items()).containsExactly(
-                new AtPriceItem("20261103", "01", "200", "245", "양파", "00", "양파", "04", "상품",
-                        "kg", "1", "3580", "3620"),
-                new AtPriceItem("20261103", "01", "200", "211", "배추", "03", "가을", "04", "상품",
-                        "포기", "1", "4510", null),
-                new AtPriceItem("20261103", "01", "600", "638", "마른멸치", "00", "마른멸치", "27", "대멸",
-                        "g", "100", "2650", null)
+                new AtPriceItem(
+                        "20261103",
+                        "01",
+                        "200",
+                        "245",
+                        "양파",
+                        "00",
+                        "양파",
+                        "04",
+                        "상품",
+                        "kg",
+                        "1",
+                        "3580",
+                        "3620"
+                ),
+                new AtPriceItem(
+                        "20261103",
+                        "01",
+                        "200",
+                        "211",
+                        "배추",
+                        "03",
+                        "가을",
+                        "04",
+                        "상품",
+                        "포기",
+                        "1",
+                        "4510",
+                        null
+                ),
+                new AtPriceItem(
+                        "20261103",
+                        "01",
+                        "600",
+                        "638",
+                        "마른멸치",
+                        "00",
+                        "마른멸치",
+                        "27",
+                        "대멸",
+                        "g",
+                        "100",
+                        "2650",
+                        null
+                )
         );
         assertThatThrownBy(() -> page.items().clear()).isInstanceOf(UnsupportedOperationException.class);
     }
