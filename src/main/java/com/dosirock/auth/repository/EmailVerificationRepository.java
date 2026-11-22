@@ -47,6 +47,9 @@ public interface EmailVerificationRepository extends JpaRepository<EmailVerifica
     // 가입 완료 등 인증 목적을 달성한 이메일의 해당 목적 이력 전체 삭제
     void deleteByEmailAndPurpose(String email, VerificationPurpose purpose);
 
+    // 회원 탈퇴 시 해당 이메일의 모든 목적 인증 이력 삭제
+    void deleteByEmail(String email);
+
     // 인증 코드가 만료된 이력 중 목적별 유효기간이 모두 끝난 이력 삭제
     // 회원가입 토큰이 발급된 이력은 verifiedAt 기준의 추가 유효기간까지 확인
     @Modifying
