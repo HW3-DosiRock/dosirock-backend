@@ -23,14 +23,15 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-// 로그인한 사용자의 내 정보와 이번 달 요약 조회, 계정 정보 및 개인 설정 변경 API
-@Tag(name = "마이페이지", description = "내 정보와 이번 달 요약 조회, 닉네임과 비밀번호 및 외식 기준 금액 변경")
+// 로그인한 사용자의 내 정보와 이번 달 요약 조회, 계정 정보 및 개인 설정 변경, 회원 탈퇴 API
+@Tag(name = "마이페이지", description = "내 정보와 이번 달 요약 조회, 닉네임과 비밀번호 및 외식 기준 금액 변경, 회원 탈퇴")
 @SecurityRequirement(name = "bearerAuth") // 전체 API의 인증 필요 표시, 실제 인증은 Security 필터에서 수행
 @RestController
 @RequestMapping(value = "/api/users/me", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -296,6 +297,45 @@ public class UserController {
             @Valid @RequestBody UserDiningOutCostUpdateRequest request
     ) {
         userService.updateDiningOutCost(user.userId(), user.sessionId(), request);
+        return CommonResponse.noData();
+    }
+
+    // 회원 탈퇴와 계정 및 이용 데이터 삭제: DELETE /api/users/me
+    @Operation(summary = "회원 탈퇴", description = """
+            - 요청 본문 없이 현재 로그인 계정 탈퇴
+            - 계정과 냉장고, 주간 계획, 레시피, 조리 기록 삭제 후 복구 불가
+            - 성공 시 기존 Access 토큰과 Refresh 토큰 사용 불가, 앱의 토큰 삭제
+            - 응답을 받지 못해 다시 요청한 결과가 401이면 이미 탈퇴한 상태
+            - 같은 이메일로 다시 가입 가능
+            """)
+    @ApiResponse(
+            responseCode = "200",
+            description = "회원 탈퇴 완료",
+            useReturnTypeSchema = true,
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    examples = @ExampleObject(value = SUCCESS_EXAMPLE)
+            )
+    )
+    @ApiResponse(
+            responseCode = "401",
+            description = "Access 토큰 누락, 검증 실패 또는 종료된 세션",
+            headers = @Header(
+                    name = HttpHeaders.WWW_AUTHENTICATE,
+                    description = "토큰 미제출 시 Bearer, 토큰 검증 실패 시 invalid_token 포함",
+                    schema = @Schema(type = "string", example = "Bearer error=\"invalid_token\"")
+            ),
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = CommonResponse.class),
+                    examples = @ExampleObject(name = "AUTH_ACCESS_TOKEN_INVALID", value = ACCESS_TOKEN_EXAMPLE)
+            )
+    )
+    @DeleteMapping
+    public CommonResponse<Void> withdraw(
+            @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser user
+    ) {
+        userService.withdraw(user.userId(), user.sessionId());
         return CommonResponse.noData();
     }
 }

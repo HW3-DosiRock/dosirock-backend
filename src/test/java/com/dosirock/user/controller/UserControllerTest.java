@@ -51,6 +51,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -96,6 +97,8 @@ class UserControllerTest {
     private TokenResponse tokens;
     private TokenResponse otherTokens;
     private UUID sessionId;
+    // 테스트 시작 전 탈퇴 통계의 최대 id, 사용자와 연결되지 않은 통계에서 이보다 큰 id만 이번 테스트의 결과로 확인하고 정리
+    private long withdrawalLogBaseline;
 
     // 다른 계정의 정보와 세션 유지까지 확인할 두 로그인 계정 준비
     @BeforeEach
@@ -116,12 +119,15 @@ class UserControllerTest {
         tokens = authService.login(new LoginRequest(user.getEmail(), PASSWORD));
         otherTokens = authService.login(new LoginRequest(otherUser.getEmail(), PASSWORD));
         sessionId = refreshTokenRepository.findByUserId(user.getId()).orElseThrow().getSessionId();
+        withdrawalLogBaseline = jdbcTemplate.queryForObject(
+                "SELECT COALESCE(MAX(id), 0) FROM user_withdrawal_logs", Long.class);
     }
 
-    // FK 연쇄 삭제로 테스트 계정과 로그인 세션 정리
+    // FK 연쇄 삭제로 테스트 계정과 로그인 세션, 이번 테스트가 만든 탈퇴 통계 정리
     @AfterEach
     void 테스트_계정과_세션_정리() {
         jdbcTemplate.update("DELETE FROM users WHERE id IN (?, ?)", user.getId(), otherUser.getId());
+        jdbcTemplate.update("DELETE FROM user_withdrawal_logs WHERE id > ?", withdrawalLogBaseline);
     }
 
     // 인증한 계정의 공개 가능한 정보만 반환, 비밀번호 해시와 다른 사용자 정보 미노출 확인
@@ -291,6 +297,44 @@ class UserControllerTest {
         다른_계정_유지_확인();
     }
 
+    // 탈퇴 성공 응답과 기존 Access 및 Refresh 토큰 거부, 같은 계정의 로그인 실패와 다른 계정 유지 확인
+    @Test
+    @DisplayName("탈퇴 후 기존 토큰 거부와 같은 계정 로그인 실패")
+    void 탈퇴_후_기존_토큰_거부와_같은_계정_로그인_실패() throws Exception {
+        탈퇴_요청(tokens.accessToken())
+                .andExpect(status().isOk())
+                .andExpect(content().json(
+                        "{\"success\":true,\"data\":null,\"error\":null}",
+                        JsonCompareMode.STRICT)
+                );
+        내_정보_조회(tokens.accessToken())
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer error=\"invalid_token\""));
+        mockMvc.perform(post("/api/auth/refresh").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"refreshToken\":\"" + tokens.refreshToken() + "\"}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error.code").value("AUTH_REFRESH_TOKEN_INVALID"))
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer"));
+        로그인_요청(PASSWORD)
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error.code").value("AUTH_LOGIN_FAILED"));
+        assertThat(userRepository.existsById(user.getId())).isFalse();
+        assertThat(생성한_탈퇴_통계_수()).isEqualTo(1);
+        다른_계정_유지_확인();
+    }
+
+    // 응답을 받지 못한 앱이 같은 토큰으로 다시 탈퇴를 요청하면 401을 반환하고 통계가 늘지 않는지 확인
+    @Test
+    @DisplayName("탈퇴 재요청의 401 응답과 탈퇴 통계 한 건")
+    void 탈퇴_재요청의_401_응답과_탈퇴_통계_한_건() throws Exception {
+        탈퇴_요청(tokens.accessToken()).andExpect(status().isOk());
+        탈퇴_요청(tokens.accessToken())
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error.code").value("AUTH_ACCESS_TOKEN_INVALID"))
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer error=\"invalid_token\""));
+        assertThat(생성한_탈퇴_통계_수()).isEqualTo(1);
+    }
+
     // 모든 마이페이지 API는 토큰 없이 접근할 때 기본 Bearer 인증 안내 반환 확인
     @Test
     @DisplayName("마이페이지 전체 API의 인증 없는 접근 거부")
@@ -438,7 +482,7 @@ class UserControllerTest {
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
         JsonNode document = objectMapper.readTree(response);
         for (String[] endpoint : new String[][]{{ME_PATH, "get"}, {ME_PATH, "patch"},
-                {PASSWORD_PATH, "patch"}, {COST_PATH, "patch"}}) {
+                {PASSWORD_PATH, "patch"}, {COST_PATH, "patch"}, {ME_PATH, "delete"}}) {
             JsonNode operation = document
                     .path("paths")
                     .path(endpoint[0])
@@ -473,6 +517,8 @@ class UserControllerTest {
                         .path("examples");
                 assertThat(examples.has("VALIDATION_ERROR")).isTrue();
                 assertThat(examples.has("REQUEST_INVALID_FORMAT")).isTrue();
+            } else if (endpoint[1].equals("delete")) {
+                assertThat(operation.has("requestBody")).isFalse();
             }
         }
         JsonNode passwordExamples = document
@@ -564,13 +610,24 @@ class UserControllerTest {
         return mockMvc.perform(get(ME_PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken));
     }
 
+    // 전달한 Access 토큰으로 요청 본문 없는 탈퇴 요청
+    private ResultActions 탈퇴_요청(String accessToken) throws Exception {
+        return mockMvc.perform(delete(ME_PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken));
+    }
+
+    // 테스트 시작 후 생성한 탈퇴 통계 수 조회
+    private long 생성한_탈퇴_통계_수() {
+        return jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM user_withdrawal_logs WHERE id > ?", Long.class, withdrawalLogBaseline);
+    }
+
     // 현재 계정의 Access 토큰과 JSON 본문으로 수정 요청
     private ResultActions 수정_요청(String path, String body) throws Exception {
         return mockMvc.perform(patch(path).header(HttpHeaders.AUTHORIZATION, "Bearer " + tokens.accessToken())
                 .contentType(MediaType.APPLICATION_JSON).content(body));
     }
 
-    // 비밀번호 변경 후 로그인 가능 여부 확인 요청
+    // 비밀번호 변경이나 탈퇴 후 로그인 가능 여부 확인 요청
     private ResultActions 로그인_요청(String password) throws Exception {
         return mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"email\":\"" + user.getEmail() + "\",\"password\":\"" + password + "\"}"));
@@ -586,7 +643,8 @@ class UserControllerTest {
         return List.of(get(ME_PATH), get(SUMMARY_PATH),
                 patch(ME_PATH).contentType(MediaType.APPLICATION_JSON).content("{\"nickname\":\"새돌멩이\"}"),
                 patch(PASSWORD_PATH).contentType(MediaType.APPLICATION_JSON).content(비밀번호_본문(PASSWORD, NEW_PASSWORD)),
-                patch(COST_PATH).contentType(MediaType.APPLICATION_JSON).content("{\"diningOutCost\":15000}"));
+                patch(COST_PATH).contentType(MediaType.APPLICATION_JSON).content("{\"diningOutCost\":15000}"),
+                delete(ME_PATH));
     }
 
     // 요약 조회 검증에 사용할 사용자 소유의 확정 계획 저장
