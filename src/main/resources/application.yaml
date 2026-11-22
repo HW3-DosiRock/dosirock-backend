@@ -108,3 +108,12 @@ springdoc:
 openai:
   api-key: ${OPENAI_API_KEY:}
   model: ${OPENAI_MODEL:}
+
+# 외부 가격 호출 주소와 공공데이터 인증키, 인증키 미설정 시 실제 호출에서 확인
+external:
+  at:
+    price-url: ${AT_PRICE_URL:https://apis.data.go.kr/B552845/recent/price}
+    service-key: ${DATA_API_KEY:}
+  kape:
+    price-url: ${KAPE_PRICE_URL:http://data.ekape.or.kr/openapi-data/service/user/grade/consumerPriceDaily}
+    service-key: ${DATA_API_KEY:}

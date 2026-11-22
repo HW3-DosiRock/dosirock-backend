@@ -49,6 +49,8 @@ services:
       # AI 호출에 사용할 운영 인증키와 모델
       OPENAI_API_KEY: ${OPENAI_API_KEY:?OPENAI_API_KEY 설정 필요}
       OPENAI_MODEL: ${OPENAI_MODEL:?OPENAI_MODEL 설정 필요}
+      # aT와 KAPE 가격 수집에 사용할 공공데이터 인증키
+      DATA_API_KEY: ${DATA_API_KEY:?DATA_API_KEY 설정 필요}
       # 설정 누락 시 문서 비공개, iOS 연동 기간에는 서버 .env에서 true 지정
       SWAGGER_ENABLED: ${SWAGGER_ENABLED:-false}
 

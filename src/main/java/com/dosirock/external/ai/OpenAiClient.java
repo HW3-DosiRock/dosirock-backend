@@ -106,9 +106,11 @@ public class OpenAiClient {
         if (remaining <= 0) {
             throw new AiGenerationException(Reason.TIMEOUT);
         }
-        // 연결 자원은 공유하고 제한시간을 가진 팩토리와 Client만 호출별 생성
+        // JdkClientHttpRequestFactory: RestClient가 실제 HTTP 요청을 만들 때 쓰는 요청 생성기
+        // Java 기본 HttpClient와 본문 전송 Executor로 전송하며 응답 제한시간 지정
+        // 연결 자원은 공유하고 제한시간을 가진 팩토리(요청 생성기)와 Client만 호출별 생성
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(httpClient, requestExecutor);
-        // 팩토리 내부의 밀리초 변환으로 제한시간이 조기에 만료되지 않도록 올림
+        // 팩토리(요청 생성기) 내부의 밀리초 변환으로 제한시간이 조기에 만료되지 않도록 올림
         long remainingMillis = (remaining - 1) / 1_000_000 + 1;
         factory.setReadTimeout(Duration.ofMillis(remainingMillis));
         RestClient client = baseClient.mutate().requestFactory(factory).build();
@@ -151,9 +153,9 @@ public class OpenAiClient {
         }
     }
 
-    // 앱 기동과 구분하는 실제 호출 설정 및 입력 검증
+    // 앱 시작과 구분하는 실제 호출 설정 및 입력 검증
     private void validateRequest(OpenAiRequest request, Duration timeout) {
-        // 운영자가 환경변수로 채우는 값, 빈 값으로 기동했으므로 호출 직전에 확인
+        // 운영자가 환경변수로 채우는 값, 빈 값으로도 앱이 시작되므로 호출 직전에 확인
         if (!StringUtils.hasText(properties.apiKey()) || !StringUtils.hasText(properties.model())) {
             throw new AiGenerationException(Reason.CONFIGURATION);
         }

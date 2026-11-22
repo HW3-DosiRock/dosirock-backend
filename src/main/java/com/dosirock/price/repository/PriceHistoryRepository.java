@@ -2,6 +2,7 @@ package com.dosirock.price.repository;
 
 import com.dosirock.ingredient.domain.IngredientUnit;
 import com.dosirock.price.domain.PriceHistory;
+import com.dosirock.price.domain.PriceSource;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -26,6 +27,9 @@ public interface PriceHistoryRepository extends JpaRepository<PriceHistory, Long
               )
             """)
     List<PriceHistory> findLatestSurveyHistories(@Param("mappingIds") Collection<Long> mappingIds);
+
+    // 지정한 가격 출처의 이력 존재 여부, 첫 배포의 즉시 수집 판단에 사용
+    boolean existsByMappingSource(PriceSource source);
 
     // 같은 조사일 재수집 시 갱신할 가격 이력 조회
     Optional<PriceHistory> findByMappingIdAndSurveyDate(Long mappingId, LocalDate surveyDate);
