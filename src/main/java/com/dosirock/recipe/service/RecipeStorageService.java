@@ -1,5 +1,6 @@
 package com.dosirock.recipe.service;
 
+import com.dosirock.cooking.repository.CookingRecordRepository;
 import com.dosirock.global.exception.BusinessException;
 import com.dosirock.global.exception.ErrorCode;
 import com.dosirock.ingredient.domain.IngredientManagementType;
@@ -39,6 +40,9 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class RecipeStorageService {
+
+    // 재고가 이중으로 차감되지 않도록 이미 조리 완료한 요일 조회
+    private final CookingRecordRepository cookingRecordRepository;
 
     // 사용자 행 락과 현재 로그인 세션 재확인
     private final UserService userService;
@@ -132,6 +136,10 @@ public class RecipeStorageService {
 
     // 저장된 조리 단계와 현재 재고 및 메뉴 전체 재료비로 상세 응답 구성
     private RecipeResponse response(Long userId, MealPlanMenu menu, Recipe recipe) {
+        Set<Long> completedDays = new HashSet<>(cookingRecordRepository.findCompletedDayIdsByUserIdAndMealPlanId(
+                userId,
+                menu.getDay().getMealPlan().getId()
+        ));
         // 요일별 상비 반찬과 메뉴 사용량을 나눠 일괄 조회
         var menusByDay = menuRepository.findAllWithIngredientsByMealPlanId(menu.getDay().getMealPlan().getId())
                 .stream()
@@ -139,6 +147,14 @@ public class RecipeStorageService {
         List<Requirement> preceding = new ArrayList<>();
         boolean reached = false;
         for (var day : dayRepository.findAllWithReadySidesByMealPlanId(menu.getDay().getMealPlan().getId())) {
+            // 완료 요일의 메뉴와 상비 반찬은 중복 배분하지 않되 선택 메뉴의 조회는 유지
+            if (completedDays.contains(day.getId())) {
+                if (day.getId().equals(menu.getDay().getId())) {
+                    reached = true;
+                    break;
+                }
+                continue;
+            }
             // 월~금과 메뉴 표시 순번으로 선택 메뉴 이전의 사용량만 배분
             for (var item : menusByDay.getOrDefault(day.getId(), List.of())) {
                 if (item.getId().equals(menu.getId())) {

@@ -353,6 +353,33 @@ class MealPlanShortageServiceTest {
         verifyNoInteractions(priceService, linkRepository);
     }
 
+    // 완료한 요일은 국과 요리, 상비 반찬을 모두 제외하고 남은 요일만 합산
+    @Test
+    @DisplayName("완료 요일 제외와 전체 완료의 빈 목록 및 정상 0원")
+    void 완료_요일_제외와_전체_완료의_빈_목록_및_정상_0원() {
+        var plan = plan();
+        var monday = day(plan, DayOfWeek.MONDAY, MealPlanDayType.SOUP, List.of(amount("김치", "20")));
+        menu(monday, "양파국", true, 0, List.of(amount("양파", "50")));
+        menu(monday, "양파볶음", false, 1, List.of(amount("양파", "30")));
+        var friday = day(plan, DayOfWeek.FRIDAY, MealPlanDayType.ONE, List.of());
+        menu(friday, "양파조림", false, 0, List.of(amount("양파", "10")));
+        planRepository.saveAndFlush(plan);
+        완료_표시(plan, monday);
+
+        var remaining = service.getShortages(user.getId(), plan.getId());
+        assertThat(remaining.items()).singleElement().satisfies(item -> {
+            assertThat(item.name()).isEqualTo("양파");
+            assertThat(item.amount()).isEqualByComparingTo("10");
+            assertThat(item.menuNames()).containsExactly("양파조림");
+        });
+        완료_표시(plan, friday);
+        var completed = service.getShortages(user.getId(), plan.getId());
+        assertThat(completed.items()).isEmpty();
+        assertThat(completed.totalCost()).isZero();
+        assertThat(completed.costEstimationStatus()).isEqualTo(CostEstimationStatus.COMPLETE);
+        assertThat(completed.missingPriceIngredientIds()).isEmpty();
+    }
+
     // 현재 사용자 소유의 확정 전 계획 저장
     private MealPlan plan() {
         return planRepository.saveAndFlush(new MealPlan(
@@ -363,6 +390,20 @@ class MealPlanShortageServiceTest {
                 Set.of(),
                 Set.of()
         ));
+    }
+
+    // 조회 제외 검증용 완료 기록, 재고 차감은 완료 서비스에서 별도 검증
+    private void 완료_표시(MealPlan plan, MealPlanDay day) {
+        Long dayId = jdbc.queryForObject(
+                "SELECT id FROM meal_plan_days WHERE meal_plan_id = ? AND weekday = ?",
+                Long.class, plan.getId(), day.getWeekday().name());
+        jdbc.update("""
+                INSERT INTO cooking_records
+                (user_id, meal_plan_day_id, plan_date, completed_at, servings,
+                 estimated_cost, estimation_status, dining_out_cost, estimated_savings)
+                VALUES (?, ?, ?, ?, 1, 0, 'COMPLETE', 12000, 12000)
+                """, user.getId(), dayId, plan.getWeekStartDate().plusDays(day.getWeekday().getValue() - 1),
+                Timestamp.from(NOW));
     }
 
     // 지정 사용량을 가진 월요일 한그릇 메뉴의 저장 계획 구성

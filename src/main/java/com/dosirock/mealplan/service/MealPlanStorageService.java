@@ -1,5 +1,6 @@
 package com.dosirock.mealplan.service;
 
+import com.dosirock.cooking.repository.CookingRecordRepository;
 import com.dosirock.global.exception.BusinessException;
 import com.dosirock.global.exception.ErrorCode;
 import com.dosirock.ingredient.domain.Ingredient;
@@ -32,6 +33,7 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -48,6 +50,8 @@ public class MealPlanStorageService {
     // 대상 주와 이용 날짜 판정의 기준 시간대
     private static final ZoneId KOREA = ZoneId.of("Asia/Seoul");
 
+    // 계획에 속한 요일별 조리 완료 여부 일괄 조회
+    private final CookingRecordRepository cookingRecordRepository;
     // 같은 사용자의 변경 요청을 순서대로 처리하기 위한 사용자 락과 현재 세션 재확인
     private final UserService userService;
     // 사용자와 대상 주의 계획 조회와 신규 계획 저장
@@ -522,6 +526,11 @@ public class MealPlanStorageService {
             MealPlan plan,
             Map<MealPlanUsageScope, MealPlanUsageService.DailyUsage> usages
     ) {
+        // 요일마다 기록 조회를 반복하지 않도록 조리 완료한 요일 ID 일괄 조회
+        Set<Long> completedDays = new HashSet<>(cookingRecordRepository.findCompletedDayIdsByUserIdAndMealPlanId(
+                plan.getUser().getId(),
+                plan.getId()
+        ));
         // 요일마다 메뉴 조회를 반복하지 않도록 전체 메뉴를 조회해 요일 ID별로 분류
         Map<Long, List<MealPlanMenu>> menus = new HashMap<>();
         for (MealPlanMenu menu : mealPlanMenuRepository.findAllWithIngredientsByMealPlanId(plan.getId())) {
@@ -549,7 +558,8 @@ public class MealPlanStorageService {
                             .sorted(Comparator.comparing(amount -> amount.getIngredient().getId()))
                             .map(this::amountResponse)
                             .toList(),
-                    usages.get(MealPlanUsageScope.fromDayOfWeek(day.getWeekday())).remainingCount()
+                    usages.get(MealPlanUsageScope.fromDayOfWeek(day.getWeekday())).remainingCount(),
+                    completedDays.contains(day.getId())
             ));
         }
         // 재조회에도 같은 순서로 조건을 제공하기 위한 재료 ID 정렬
